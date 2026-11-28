@@ -17,7 +17,9 @@ or newer are expected to work but have not been tested; please open an issue wit
 ## What you need
 
 - A BRAVIA on Google TV, Android 12 or newer (Settings > System > About).
-- A Linux PC on the same network, with `adb` ([platform-tools](https://developer.android.com/tools/releases/platform-tools)).
+- **macOS:** run `./setup-macos.sh` once. It uses Homebrew to install `adb`, a JDK and the Android SDK below, so you can
+  skip the next two points (`./setup-macos.sh --no-sdk` installs only `adb`, which is all `debloat.sh` needs).
+- A Linux or macOS PC on the same network, with `adb` ([platform-tools](https://developer.android.com/tools/releases/platform-tools)).
   The scripts also look for it in `./platform-tools/`.
 - For building the home screen: a JDK (17 or newer) and the Android SDK in `./android-sdk/` with `platforms;android-34`
   and `build-tools;35.0.0`:
@@ -44,9 +46,10 @@ network and join it again (it then belongs to Settings), and run the script agai
 
 ## Debloat
 
-Read the three lists at the top of `debloat.sh` first and delete any line you want to keep. They match one owner's
-choices: besides demos, logging, telemetry and Sony extras, they remove **antenna / live TV setup, AirPlay and
-HomeKit, voice search, Google Home control, the phone remote, and several streaming apps**. Apps your TV doesn't have
+Read the three lists at the top of `debloat.sh` first and delete any line you want to keep. As trimmed here they remove
+**demos, store/hotel mode, logging and telemetry, antenna / live TV, TalkBack, several streaming apps (all but Apple
+TV), BRAVIA CORE, Sony Select, Eco dashboard, the help guide and the help app**; AirPlay, voice, the phone remote, Google Home, the
+other Sony extras and the IR blaster all stay. Apps your TV doesn't have
 are skipped.
 
 ```bash
@@ -71,14 +74,35 @@ TV=<tv-ip>:5555 ./install.sh        # installs it and makes it the home screen
 TV=<tv-ip>:5555 ./install.sh restore   # gives Home back to Google TV
 ```
 
-Google TV's home and setup apps claim Home at a priority only system apps may use, so `install.sh` disables them
-(`restore` enables them again). DeepBlue is a normal app: `adb uninstall com.deepblue.shell` removes it.
+Google TV's home and setup apps claim Home at a priority only system apps may use, so `install.sh` disables both
+(`restore` enables them again). Android then deletes any Wi-Fi network those apps saved, which is usually the one joined
+during first setup, so `install.sh` refuses to run while the TV is connected through such a network. Plug in Ethernet
+(or switch to a Wi-Fi network you joined in Settings), connect adb that way, install, then rejoin the deleted network
+in Settings: it then belongs to Settings and stays. The script lists the networks it deleted.
 
 On the remote: up and down select, left and right change page, OK opens the app. Page 1 holds the apps pinned in
 `PINNED` in `Home.java`; the rest follow by how often you open them, and System (TV settings) is always last.
 
 `build.sh` signs with a debug key it creates as `launcher/debug.keystore` (ignored by git). Keep it: an update must be
 signed with the same key to install over the app.
+
+### Switching launchers and themes
+
+`launcher/switch.sh` swaps the Home screen between DeepBlue, Google TV's own home, and other open-source launchers,
+keeping Wi-Fi safe the same way `install.sh` does:
+
+```bash
+cd launcher
+TV=<tv-ip>:<port> ./switch.sh                    # what's Home now, launchers on the TV, launchers it can fetch
+TV=<tv-ip>:<port> ./switch.sh deepblue persona   # DeepBlue, with a theme (persona or deck)
+TV=<tv-ip>:<port> ./switch.sh plume              # fetch a launcher from GitHub, install it, make it Home
+TV=<tv-ip>:<port> ./switch.sh google             # Google TV's home again
+TV=<tv-ip>:<port> ./switch.sh remove plume       # uninstall one (switch away from it first)
+```
+
+Fetchable launchers are listed in `launcher/launchers.conf` (name, GitHub repo, app id): it downloads the newest release
+APK for the TV's processor, asks before installing, checks GitHub's SHA-256 for the file, and refuses an APK whose app id
+doesn't match. Any other launcher already on the TV works by its app id: `./switch.sh com.example.launcher`.
 
 ### Background
 
@@ -102,6 +126,14 @@ python3 -m http.server 8792 --bind 127.0.0.1 --directory launcher
 
 Then open <http://localhost:8792/prototype/>. Arrow keys and Enter drive it. `TV=<tv-ip>:5555
 launcher/prototype/pull_banners.sh` copies your TV's real app list and banners into it.
+
+### Static theme
+
+`launcher/prototype/static.html` is an original sci-fi horror theme: a night-shift relay terminal with CRT scanlines,
+film grain and radio static. Apps are channels, pages are bands (page 1 is the pinned apps plus System), OK "transmits"
+with a CRT power-off, and every sound is synthesised in the page. Switch to it with `./switch.sh deepblue static`, or
+press Back twice in the Persona theme when the deck files aren't built; in Static, Back opens its menu (theme, sound).
+Preview it in a browser from the same server as above: <http://localhost:8792/prototype/static.html>.
 
 ### Deck editor theme (prototype)
 
@@ -166,3 +198,22 @@ After changing `deck.html`, run `install.sh` again (or `adb push` it to
 
 This project is not affiliated with Sony, Google, ATLUS, SEGA or Konami. BRAVIA, Google TV, Persona and Yu-Gi-Oh! are
 their owners' trademarks.
+
+### Signalis theme (private)
+
+`launcher/prototype/signalis.html`: the SIGNALIS main menu as a title screen (any key continues), then a large eye
+(an original drawing, not the game's character) that watches whichever app you pick on a scrolling red bar along the
+bottom; it darts and blinks now and then. Left/right picks, OK opens, Back opens the menu (title screen, view, sound,
+other themes). The menu's VIEW switches to an inventory grid on the game's CRT instead. Home while already home goes
+back to the title screen.
+
+None of the game's files are in this repository. Build them from your own install (needs `pip install UnityPy Pillow`;
+for the sounds also `ffmpeg` and [vgmstream-cli](https://vgmstream.org), on PATH or as `VGMSTREAM=<path>`):
+
+```bash
+python launcher/prototype/signalis/make_assets.py "<SIGNALIS install>/SIGNALIS_Data"
+```
+
+It writes the menu art, the pixel fonts, five interface sounds and the title music (picked by name in `SOUNDS` at the
+top of the script). Without them the page still runs, with plain frames and synthesised sounds. Then
+`./switch.sh deepblue signalis`.

@@ -1,0 +1,646 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Xenoblade 2 Home</title>
+<!-- Xenoblade Chronicles 2 theme for DeepBlue. The game's title screen as it changes through the story (a gallery of
+     HUD-free captures, Prologue to after the ending), its logo and "Press Any Button", then the apps as a bar along
+     the bottom in the game's menu style, an optional item-menu grid, and the game's font, sounds and title music.
+     None of the art, font, sound or video is in this repository: xenoblade2/make_assets.py builds it from your own copy
+     of Xenoblade Chronicles 2 and the Workshop wallpapers (private use only). Without them the page still works, with
+     plain shapes, a system font and synthesised sounds.
+     On the TV, Home.java feeds banners/apps.json, the remote (tvKey) and Android.launch / Android.theme;
+     in a browser, arrow keys + Enter drive it and Esc is Back. -->
+<style>
+:root { --navy: #0d1e3a; --panel: rgba(10, 24, 48, .78); --line: #a9d4f5; --ice: #e6f5ff; --sky: #5fb8f0;
+  --ink: #f2f8ff; --deep: #10284b; --gold: #e9c46a; }
+* { box-sizing: border-box; margin: 0; padding: 0; }
+html, body { width: 100%; height: 100%; overflow: hidden; background: #000; color: var(--ink); }
+body { font-family: 'Segoe UI', Roboto, Arial, sans-serif; }
+/* the scene sits outside the scaled stage, so the TV's decoder draws it straight to the screen */
+#scene { position: fixed; inset: 0; width: 100%; height: 100%; object-fit: cover; background: #000; }
+#fallbackSky { position: fixed; inset: 0; display: none; background: #4d8fd0 center / cover no-repeat; }
+body.noscene #fallbackSky { display: block; }
+body.noscene #scene { display: none; }
+body.noscene.art #fallbackSky { background-image: url(xenoblade2/keyart.jpg); }
+body.noscene:not(.art) #fallbackSky { background: linear-gradient(#1f5fa8 0%, #6cb4ea 55%, #dff1ff 72%, #6fb26a 80%, #2d5c2a 100%); }
+#wash { position: fixed; inset: 0; background: #fff; opacity: 0; pointer-events: none; transition: opacity 1.2s ease; }
+#wash.on { opacity: 1; }
+#stage { position: absolute; width: 1920px; height: 1080px; transform-origin: 0 0; overflow: hidden; }
+.layer { position: absolute; inset: 0; }
+.hidden { display: none !important; }
+.txt canvas { display: block; }
+
+/* ---------- title screen ---------- */
+#black { position: absolute; inset: 0; background: #000; transition: opacity 1.6s ease; z-index: 6; }
+#black.clear { opacity: 0; pointer-events: none; }
+#title { transition: opacity .7s ease; }
+#title.leave { opacity: 0; }
+/* the logo as the game sets it: centred, a little above the middle */
+#logo { position: absolute; left: 560px; top: 180px; width: 800px; height: 312px; animation: rise 1.8s ease-out both;
+  filter: drop-shadow(0 6px 18px rgba(0, 20, 50, .45)); }
+@keyframes rise { from { opacity: 0; transform: translateY(14px); } to { opacity: 1; transform: none; } }
+#logoText { position: absolute; left: 0; right: 0; top: 270px; text-align: center; font: italic 800 110px/1 Arial, sans-serif;
+  color: #fff; text-shadow: 0 4px 20px rgba(0, 30, 70, .6); }
+#logoText b { color: #e3141b; }
+#pressWrap { position: absolute; left: 0; right: 0; top: 800px; height: 96px; animation: pulse 2.6s ease-in-out infinite; }
+#pressStreak { position: absolute; left: 680px; top: 0; width: 560px; height: 96px; mix-blend-mode: screen; }
+#pressTxt { position: absolute; left: 0; right: 0; top: 30px; display: flex; justify-content: center; }
+@keyframes pulse { 0%, 100% { opacity: 1; } 50% { opacity: .3; } }
+#copy { position: absolute; left: 0; right: 0; bottom: 34px; display: flex; justify-content: center; opacity: .9; }
+#telop { position: absolute; left: 76px; top: 60px; opacity: 0; transition: opacity 1s ease; }
+#telop.on { opacity: 1; }
+
+/* ---------- scene view: the apps as a bar of the game's menu plates along the bottom ---------- */
+#shadeB { position: absolute; left: 0; right: 0; bottom: 0; height: 380px; pointer-events: none;
+  background: linear-gradient(rgba(5, 14, 30, 0), rgba(5, 14, 30, .35) 45%, rgba(5, 14, 30, .7)); }
+#clock { position: absolute; right: 70px; top: 46px; }
+#appName { position: absolute; left: 96px; top: 800px; }
+#appSub { position: absolute; left: 100px; top: 762px; opacity: .85; }
+#bar { position: absolute; left: 0; right: 0; top: 880px; height: 84px; overflow: hidden; }
+#track { position: absolute; left: 96px; top: 12px; display: flex; gap: 18px; transition: transform .25s ease-out; }
+/* a plate: the game's dark-blue window with a pale rim; the chosen one turns ice-white with the title cursor's streak */
+.plate { position: relative; flex: none; width: 360px; height: 54px; border-radius: 6px;
+  background: linear-gradient(rgba(22, 46, 84, .9), rgba(10, 26, 52, .92)); border: 2px solid rgba(169, 212, 245, .55);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, .45); display: flex; align-items: center; justify-content: center; padding: 0 30px; }
+.plate::before { content: ''; position: absolute; left: 10px; top: 50%; width: 8px; height: 8px; margin-top: -4px;
+  transform: rotate(45deg); background: rgba(169, 212, 245, .6); }
+.plate.on { background: linear-gradient(#ffffff, #d8eefc); border-color: #fff;
+  box-shadow: 0 0 0 2px rgba(95, 184, 240, .6), 0 0 24px rgba(95, 184, 240, .7); }
+.plate.on::before { background: var(--sky); }
+.plate .streak { position: absolute; left: -100px; right: -100px; top: -21px; height: 96px; display: none;
+  background: center / 100% 100% no-repeat; mix-blend-mode: screen; pointer-events: none; }
+.art .plate.on .streak { display: block; background-image: url(xenoblade2/cursor.png); }
+.plate .txt, #menuList .txt, .slot .lbl .txt, .tab .txt { overflow: hidden; position: relative; top: 3px; }
+#hints { position: absolute; right: 70px; top: 994px; display: flex; gap: 34px; align-items: center; padding: 6px 22px;
+  border-radius: 28px; background: rgba(6, 18, 38, .55); }
+.hint { display: flex; align-items: center; gap: 10px; }
+.btn { width: 44px; height: 46px; flex: none; background: center / 100% 100% no-repeat; }
+.noart .btn { background: #e8f4ff; color: #1b3a63; border-radius: 50%; width: 38px; height: 38px;
+  font: 700 22px/38px sans-serif; text-align: center; }
+
+/* ---------- grid view: the item menu, slots on a dark-blue window, details on the right ---------- */
+#grid { background: rgba(4, 12, 26, .45); }
+.win { position: absolute; border-radius: 10px; background: var(--panel); border: 2px solid rgba(169, 212, 245, .6);
+  box-shadow: 0 10px 40px rgba(0, 0, 0, .55); }
+#gPanel { left: 96px; top: 110px; width: 1110px; height: 820px; }
+#tabs { position: absolute; left: 22px; top: -26px; display: flex; gap: 6px; }
+.tab { height: 48px; min-width: 150px; padding: 0 22px; border-radius: 6px; background: rgba(22, 46, 84, .95);
+  border: 2px solid rgba(169, 212, 245, .55); display: flex; align-items: center; justify-content: center; }
+.tab.on { background: linear-gradient(#ffffff, #d8eefc); border-color: #fff; }
+#slots { position: absolute; left: 38px; top: 50px; display: grid; grid-template-columns: repeat(4, 240px);
+  grid-auto-rows: 222px; gap: 22px; }
+.slot { position: relative; border-radius: 8px; background: rgba(18, 38, 70, .9); border: 2px solid rgba(169, 212, 245, .35); overflow: hidden; }
+.slot .pic { position: absolute; left: 8px; right: 8px; top: 8px; height: 140px; border-radius: 5px; overflow: hidden;
+  background: #071226; display: flex; align-items: center; justify-content: center; filter: saturate(.6) brightness(.75); }
+.slot .pic img { width: 100%; height: 100%; object-fit: cover; }
+.slot .lbl { position: absolute; left: 8px; right: 8px; bottom: 8px; height: 50px; border-radius: 5px;
+  background: rgba(8, 22, 44, .95); display: flex; align-items: center; justify-content: center; overflow: hidden; padding: 0 12px; }
+.slot.on { border-color: #fff; box-shadow: 0 0 0 3px rgba(95, 184, 240, .55), 0 0 26px rgba(95, 184, 240, .65); }
+.slot.on .pic { filter: none; }
+.slot.on .lbl { background: linear-gradient(#ffffff, #d8eefc); }
+.slot.empty { background: rgba(18, 38, 70, .3); border-style: dashed; }
+.initials { font: 700 52px/1 sans-serif; color: #8fb3d6; letter-spacing: 2px; }
+#gPage { position: absolute; right: 26px; bottom: 16px; }
+#detail { left: 1236px; top: 110px; width: 588px; height: 820px; overflow: hidden; }
+#detail .head { position: absolute; left: 0; right: 0; top: 0; height: 58px; display: flex; align-items: center;
+  padding-left: 28px; background: linear-gradient(90deg, rgba(95, 184, 240, .5), rgba(95, 184, 240, 0)); }
+#big { position: absolute; left: 30px; right: 30px; top: 84px; height: 300px; border-radius: 8px; overflow: hidden;
+  background: #071226; border: 2px solid rgba(169, 212, 245, .45); display: flex; align-items: center; justify-content: center; }
+#big img { width: 100%; height: 100%; object-fit: cover; }
+#dName { position: absolute; left: 32px; top: 408px; }
+#dPkg { position: absolute; left: 34px; top: 470px; }
+#dLine { position: absolute; left: 34px; top: 530px; right: 30px; }
+#dArt { position: absolute; left: 0; right: 0; bottom: 0; height: 210px; background: center 70% / cover no-repeat;
+  -webkit-mask-image: linear-gradient(transparent, #000 60%); mask-image: linear-gradient(transparent, #000 60%); opacity: .55; }
+.art #dArt { background-image: url(xenoblade2/keyart.jpg); }
+
+/* ---------- menu (Back) ---------- */
+#menu { position: absolute; inset: 0; background: rgba(3, 10, 22, .55); z-index: 8; display: none; }
+#menu.open { display: block; }
+#menuWin { left: 1290px; top: 150px; width: 540px; padding: 74px 0 26px; }
+#menuHead { position: absolute; left: 34px; top: 18px; }
+#menuList { display: flex; flex-direction: column; gap: 10px; padding: 0 30px; }
+#menuList > div { height: 56px; border-radius: 6px; padding: 0 44px; display: flex; align-items: center; position: relative;
+  background: rgba(22, 46, 84, .9); border: 2px solid rgba(169, 212, 245, .4); }
+#menuList > div.sel { background: linear-gradient(#ffffff, #d8eefc); border-color: #fff;
+  box-shadow: 0 0 0 2px rgba(95, 184, 240, .6), 0 0 22px rgba(95, 184, 240, .6); }
+#menuNote { position: absolute; left: 1294px; top: 1010px; width: 560px; }
+body.menu #hints { visibility: hidden; }
+
+#fade { position: absolute; inset: 0; z-index: 10; background: #000; opacity: 0; pointer-events: none; transition: opacity .35s; }
+#fade.on { opacity: 1; }
+</style>
+</head>
+<body>
+<div id="fallbackSky"></div>
+<!-- no codecs hint on the HEVC copy: the TV's WebView says no to "hvc1" yet decodes HEVC in hardware; a browser that
+     can't play it falls through to the H.264 copy. Sources are set per gallery scene. -->
+<video id="scene" muted playsinline preload="auto"></video>
+<div id="wash"></div>
+<div id="stage">
+  <div id="title" class="layer">
+    <img id="logo" src="xenoblade2/logo.png" alt="">
+    <div id="logoText" class="hidden">Xenoblade <b>2</b></div>
+    <div id="pressWrap"><img id="pressStreak" src="xenoblade2/cursor.png" alt=""><div id="pressTxt" class="txt"></div></div>
+    <div id="copy" class="txt"></div>
+  </div>
+  <div id="telop" class="txt"></div>
+
+  <div id="view" class="layer hidden">
+    <div id="shadeB"></div>
+    <div id="clock" class="txt"></div>
+    <div id="appSub" class="txt"></div>
+    <div id="appName" class="txt"></div>
+    <div id="bar"><div id="track"></div></div>
+  </div>
+
+  <div id="grid" class="layer hidden">
+    <section id="gPanel" class="win"><div id="tabs"></div><div id="slots"></div><div id="gPage" class="txt"></div></section>
+    <section id="detail" class="win"><div class="head txt" id="dHead"></div><div id="big"></div>
+      <div id="dName" class="txt"></div><div id="dPkg" class="txt"></div><div id="dLine" class="txt"></div>
+      <div id="dArt"></div></section>
+  </div>
+
+  <div id="hints" class="hidden"><span class="hint"><i class="btn" data-b="a">A</i><span class="txt" data-t="OK"></span></span>
+    <span class="hint"><i class="btn" data-b="b">B</i><span class="txt" data-t="Menu"></span></span>
+    <span class="hint"><i class="btn" data-b="lr">↔</i><span class="txt" data-t="Select"></span></span></div>
+
+  <div id="menu"><section id="menuWin" class="win"><div id="menuHead" class="txt"></div><div id="menuList">
+    <div data-act="close">Resume</div><div data-act="title">Title Screen</div><div data-act="scene">Scene: Gallery</div>
+    <div data-act="view">View: Scene</div><div data-act="sound">Sound: On</div>
+    <div data-act="xenoblade" data-probe>Theme: Xenoblade</div><div data-act="signalis" data-probe>Theme: Signalis</div>
+    <div data-act="static" data-probe>Theme: Static</div><div data-act="deck" data-probe>Theme: Duel Academy</div>
+    <div data-act="persona">Theme: Persona</div></div></section>
+    <div id="menuNote" class="txt"></div></div>
+
+  <div id="black"></div>
+  <div id="fade"></div>
+</div>
+<script>
+'use strict';
+const $ = (id) => document.getElementById(id);
+const COLS = 4, PAGE = 12, SETTINGS = 'com.android.tv.settings', A = 'xenoblade2/';
+let apps = [], pages = [], sel = 0, menuOpen = false, menuSel = 0, busy = true, onTitle = true, soundOn = true;
+let view = 'scene', pick = 'gallery';   // view: 'scene' (plates over the scene) or 'grid'; pick: 'gallery' or a scene key
+try {
+  soundOn = localStorage.getItem('xenoblade2.sound') !== 'off';
+  view = localStorage.getItem('xenoblade2.view') === 'grid' ? 'grid' : 'scene';
+  pick = localStorage.getItem('xenoblade2.scene') || 'gallery';
+} catch (e) { /* storage may be unavailable */ }
+
+// ---- fit the 1920x1080 stage to the screen ----
+function fit() {
+  const w = document.documentElement.clientWidth || innerWidth, h = document.documentElement.clientHeight || innerHeight;
+  const s = Math.min(w / 1920, h / 1080), st = $('stage').style;
+  st.transform = `scale(${s})`; st.left = (w - 1920 * s) / 2 + 'px'; st.top = (h - 1080 * s) / 2 + 'px';
+}
+addEventListener('resize', fit); fit();
+
+// ---- art: built by make_assets.py; without it, plain shapes ----
+document.body.classList.add('art');
+$('logo').addEventListener('error', () => {
+  document.body.classList.remove('art'); document.body.classList.add('noart');
+  $('logoText').classList.remove('hidden');
+  document.querySelectorAll('.btn').forEach((el) => { el.style.backgroundImage = 'none'; });
+});
+document.querySelectorAll('#stage img').forEach((im) => im.addEventListener('error', () => im.classList.add('hidden')));
+
+// ---- the game's menu font (font.png + font.json): a white glyph atlas, coloured per use ----
+let FONT = null, FIMG = null;
+(() => {
+  const r = new XMLHttpRequest();
+  r.onload = () => {
+    try { const f = JSON.parse(r.responseText); const im = new Image(); im.onload = () => { FONT = f; FIMG = im; relabel(); }; im.src = A + 'font.png'; }
+    catch (e) { /* no font: system font */ }
+  };
+  r.open('GET', A + 'font.json'); r.send();
+})();
+function glyph(ch) { return FONT.glyphs[ch.codePointAt(0)] || FONT.glyphs[63]; }
+const GAP = .07;   // glyphs are set ink to ink with a small gap; the space is ~0.28 em
+function adv(ch) { const g = glyph(ch); return ch === ' ' || g[2] <= g[1] ? FONT.size * .28 : g[2] - g[1] + FONT.size * GAP; }
+function textWidth(s, px) { let w = 0; for (const ch of s) w += adv(ch); return w * px / FONT.size; }
+// draw s at px (the em) in color, with a soft dark shadow under it when it sits on the scene
+function textCanvas(s, px, color, shadow, max) {
+  const k = px / FONT.size;
+  if (max && textWidth(s, px) > max) { while (s.length > 1 && textWidth(s + '…', px) > max) s = s.slice(0, -1); s = s.trimEnd() + '…'; }
+  const pad = Math.ceil(6 * k) + 2, W = Math.ceil(textWidth(s, px)) + pad * 2, H = Math.ceil(FONT.cell[1] * k) + pad;
+  const g = document.createElement('canvas'); g.width = W; g.height = H;
+  const x = g.getContext('2d'); let pen = pad;
+  for (const ch of s) {
+    const q = glyph(ch), sx = (q[0] % FONT.cols) * FONT.cell[0], sy = Math.floor(q[0] / FONT.cols) * FONT.cell[1];
+    x.drawImage(FIMG, sx, sy, FONT.cell[0], FONT.cell[1], pen + (FONT.size * GAP / 2 - q[1]) * k, 0, FONT.cell[0] * k, FONT.cell[1] * k);
+    pen += adv(ch) * k;
+  }
+  x.globalCompositeOperation = 'source-in'; x.fillStyle = color; x.fillRect(0, 0, W, H);
+  if (!shadow) { g.style.margin = `${-pad / 2}px ${-pad}px`; return g; }
+  const c = document.createElement('canvas'); c.width = W + 4; c.height = H + 4;
+  const y = c.getContext('2d');
+  y.globalAlpha = .6; y.filter = 'blur(2px)'; y.drawImage(g, 2, 3); y.filter = 'none';
+  y.globalCompositeOperation = 'source-in'; y.fillStyle = '#04101f'; y.fillRect(0, 0, W + 4, H + 4);
+  y.globalCompositeOperation = 'source-over'; y.globalAlpha = 1; y.drawImage(g, 0, 0);
+  c.style.margin = `${-pad / 2}px ${-pad}px`;
+  return c;
+}
+// set an element's text in the game font (or the system font until/unless it loads)
+function label(el, s, px, color = '#f2f8ff', shadow = true, max = 0) {
+  el._t = [s, px, color, shadow, max];
+  if (!FONT) {
+    el.textContent = s; el.style.font = `${Math.round(px * .9)}px 'Segoe UI', Roboto, Arial, sans-serif`; el.style.color = color;
+    el.style.whiteSpace = 'nowrap'; el.style.overflow = 'hidden'; el.style.textOverflow = 'ellipsis';
+    if (max) el.style.maxWidth = max + 'px';
+    el.style.textShadow = shadow ? '1px 2px 4px rgba(0,10,25,.75)' : '';
+    return;
+  }
+  el.textContent = ''; el.style.font = ''; el.appendChild(textCanvas(s, px, color, shadow, max));
+}
+function relabel() { document.querySelectorAll('.txt').forEach((el) => { if (el._t) label(el, ...el._t); }); drawMenu(); }
+const DARK = '#14304f';   // text on the ice-white chosen plates
+
+// ---- buttons: the game's icons (btn-*.png): A, B, the direction pad's left-right / up-down ----
+function setBtn(el, b) { if (document.body.classList.contains('art')) el.style.backgroundImage = `url(${A}btn-${b}.png)`; el.textContent = ''; }
+document.querySelectorAll('.btn').forEach((el) => setBtn(el, el.dataset.b));
+
+// ---- sound: the game's clips if built (sfx-*.ogg, music.ogg), synthesised otherwise ----
+let ac = null;
+// The TV's WebView puts its audio output to sleep after a moment of silence, and waking it delayed every cursor
+// sound. A constant, inaudible DC level (-80 dB) keeps the output running while the page is on screen.
+let keepAwake = null;
+function audio() {
+  if (!soundOn) return null;
+  if (!ac) {
+    try { ac = new (window.AudioContext || window.webkitAudioContext)({ latencyHint: 'interactive' }); }
+    catch (e) { try { ac = new (window.AudioContext || window.webkitAudioContext)(); } catch (e2) { return null; } }
+  }
+  if (ac.state === 'suspended') ac.resume();
+  if (!keepAwake && ac.createConstantSource) {
+    keepAwake = ac.createConstantSource(); keepAwake.offset.value = 1e-4; keepAwake.connect(ac.destination); keepAwake.start();
+  }
+  return ac;
+}
+// let the output sleep while an app is open or the page is hidden, and wake it on return
+function audioIdle(idle) { if (ac) { if (idle) ac.suspend().catch(() => {}); else if (soundOn) ac.resume().catch(() => {}); } }
+const clips = {};
+function loadClip(name) {
+  const a = audio(); if (!a) return;
+  const r = new XMLHttpRequest(); r.responseType = 'arraybuffer';
+  r.onload = () => {
+    if ((r.status !== 200 && r.status !== 0) || !r.response || !r.response.byteLength) return;
+    const p = a.decodeAudioData(r.response, (b) => { clips[name] = b; }, () => {});
+    if (p && p.catch) p.catch(() => {});
+  };
+  r.open('GET', `${A}sfx-${name}.ogg`); r.send();
+}
+function clip(name, vol = .8) {
+  const a = audio(); if (!a || !clips[name]) return false;
+  const s = a.createBufferSource(), g = a.createGain();
+  s.buffer = clips[name]; g.gain.value = vol; s.connect(g).connect(a.destination); s.start();
+  return true;
+}
+function tone(freq, dur, type = 'sine', vol = .05, slide = 0) {
+  const a = audio(); if (!a) return;
+  const o = a.createOscillator(), g = a.createGain(), t = a.currentTime;
+  o.type = type; o.frequency.setValueAtTime(freq, t);
+  if (slide) o.frequency.exponentialRampToValueAtTime(Math.max(30, freq + slide), t + dur);
+  g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(.0001, t + dur);
+  o.connect(g).connect(a.destination); o.start(t); o.stop(t + dur + .02);
+}
+const sfx = {
+  move() { clip('move') || tone(1700, .05, 'triangle', .04); },
+  page() { clip('page') || (tone(800, .06), setTimeout(() => tone(1200, .06), 60)); },
+  ok() { clip('ok') || (tone(988, .12, 'sine', .06), setTimeout(() => tone(1480, .2, 'sine', .05), 70)); },
+  back() { clip('back') || tone(560, .14, 'triangle', .05, -220); },
+  start() { clip('start') || tone(523, 1.2, 'sine', .06, 523); },
+};
+let music = null;
+function playMusic(on, restart) {
+  if (!music) { music = new Audio(A + 'music.ogg'); music.loop = true; music.volume = .5; music.onerror = () => { music = null; }; }
+  if (!music) return;
+  if (on && soundOn) { if (restart) music.currentTime = 0; music.play().catch(() => {}); } else music.pause();
+}
+
+// ---- the gallery: the title screen chapter by chapter (scenes.json from make_assets.py) ----
+const scene = $('scene');
+let SCENES = [], sceneAt = 0;
+function sceneKey() { return SCENES.length ? SCENES[sceneAt].key : ''; }
+function loadScene(i, wash) {
+  if (!SCENES.length) { document.body.classList.add('noscene'); return; }
+  sceneAt = (i + SCENES.length) % SCENES.length;
+  const go = () => {
+    const k = SCENES[sceneAt].key;
+    scene.innerHTML = `<source src="${A}scene-${k}.mp4" type="video/mp4"><source src="${A}scene-${k}-720.mp4" type="video/mp4">`;
+    scene.querySelectorAll('source')[1].addEventListener('error', () => document.body.classList.add('noscene'));
+    document.body.classList.remove('noscene');
+    scene.loop = pick !== 'gallery' || SCENES.length < 2;
+    scene.load(); scene.play().catch(() => {});
+    showTelop();
+    setTimeout(() => $('wash').classList.remove('on'), 150);
+  };
+  if (wash) { $('wash').classList.add('on'); setTimeout(go, 1200); } else go();
+}
+// one scene after another, through a white wash like the game's own fades
+scene.addEventListener('ended', () => { if (pick === 'gallery') loadScene(sceneAt + 1, true); });
+let telopT = 0;
+function showTelop() {
+  if (!SCENES.length) return;
+  label($('telop'), SCENES[sceneAt].label, 34, '#ffffff', true);
+  $('telop').classList.add('on'); clearTimeout(telopT);
+  telopT = setTimeout(() => $('telop').classList.remove('on'), 4000);
+}
+function startScenes() {
+  const r = new XMLHttpRequest();
+  const begin = (list) => {
+    SCENES = Array.isArray(list) ? list : [];
+    const i = SCENES.findIndex((s) => s.key === pick);
+    if (pick !== 'gallery' && i < 0) pick = 'gallery';
+    // the gallery starts at a different chapter each day, as if the story had moved on
+    loadScene(i >= 0 ? i : Math.floor(Date.now() / 864e5) % Math.max(1, SCENES.length), false);
+  };
+  r.onload = () => { try { begin(r.status === 200 || r.status === 0 ? JSON.parse(r.responseText) : []); } catch (e) { begin([]); } };
+  r.onerror = () => begin([]);
+  r.open('GET', A + 'scenes.json'); r.send();
+}
+
+// ---- apps ----
+function hash(s) { let h = 7; for (const c of s) h = (h * 31 + c.charCodeAt(0)) >>> 0; return h; }
+function paginate() {
+  const sys = apps.findIndex((a) => a.pkg === SETTINGS);
+  const first = sys >= 0 && sys < PAGE ? sys + 1 : Math.min(PAGE, apps.length);   // page 1 = pinned apps + System
+  pages = [[0, first]];
+  for (let i = first; i < apps.length; i += PAGE) pages.push([i, Math.min(apps.length, i + PAGE)]);
+}
+const pageOf = (i) => pages.findIndex(([a, b]) => i >= a && i < b);
+const labelOf = (app) => app.pkg === SETTINGS ? 'System' : app.label;
+const TABS = ['Favourites', 'Apps', 'More', 'Collection', 'Storage'];
+// one line per app, in the game's item-description voice, picked by package so it stays put
+const LINES = ['Salvaged from the Cloud Sea.', 'Fresh from the markets of Argentum.', 'A Gormotti speciality.',
+  'Imported from the capital of Mor Ardain.', 'Blessed in Indol\'s cathedral.', 'A Nopon merchant swore it was rare.',
+  'Found at the foot of the World Tree.', 'Resonates faintly, like a Core Crystal.'];
+function initials(app) {
+  const d = document.createElement('div'); d.className = 'initials';
+  d.textContent = labelOf(app).replace(/[^A-Za-z0-9 ]/g, '').split(/\s+/).map((w) => w[0]).join('').slice(0, 3).toUpperCase() || '??';
+  return d;
+}
+function picture(app, box) {
+  box.innerHTML = '';
+  if (app.banner) {
+    const img = new Image();
+    img.onerror = () => { box.innerHTML = ''; box.appendChild(initials(app)); };
+    img.src = app.banner; box.appendChild(img);
+  } else box.appendChild(initials(app));
+}
+
+// ---- scene view ----
+const SLOT = 378, VISIBLE = 4;   // each plate is 360 wide plus an 18 gap
+let barOff = 0;
+function renderScene() {
+  const track = $('track');
+  if (track.children.length !== apps.length) {
+    track.innerHTML = '';
+    apps.forEach(() => { const d = document.createElement('div'); d.className = 'plate'; d.innerHTML = '<i class="streak"></i><div class="txt"></div>'; track.appendChild(d); });
+  }
+  [...track.children].forEach((el, i) => {
+    const on = i === sel;
+    if (el._on !== on || !el._done) {
+      el.classList.toggle('on', on); label(el.lastChild, labelOf(apps[i]), 30, on ? DARK : '#eaf4ff', !on, 290);
+      el._on = on; el._done = true;
+    }
+  });
+  if (sel > barOff + VISIBLE - 1) barOff = sel - (VISIBLE - 1);
+  if (sel < barOff) barOff = sel;
+  barOff = Math.max(0, Math.min(barOff, Math.max(0, apps.length - VISIBLE)));
+  track.style.transform = `translateX(${-barOff * SLOT}px)`;
+  const app = apps[sel];
+  label($('appName'), labelOf(app), 60, '#ffffff', true, 1400);
+  label($('appSub'), `${String(sel + 1).padStart(2, '0')} / ${String(apps.length).padStart(2, '0')}   ${app.pkg === SETTINGS ? 'Settings' : app.pkg}`, 24, '#dcecfb', true, 1400);
+}
+
+// ---- grid view ----
+function renderGrid() {
+  const p = pageOf(sel), [a, b] = pages[p];
+  const tabs = $('tabs'); tabs.innerHTML = '';
+  pages.forEach((_, i) => {
+    const t = document.createElement('div'); t.className = 'tab' + (i === p ? ' on' : ''); t.innerHTML = '<span class="txt"></span>';
+    label(t.firstChild, i === pages.length - 1 && i ? 'All' : TABS[i] || 'Page ' + (i + 1), 26, i === p ? DARK : '#eaf4ff', false);
+    tabs.appendChild(t);
+  });
+  const slots = $('slots'); slots.innerHTML = '';
+  for (let i = a; i < a + PAGE; i++) {
+    const s = document.createElement('div');
+    s.className = 'slot' + (i === sel ? ' on' : '') + (i >= b ? ' empty' : '');
+    if (i < b) {
+      s.innerHTML = '<div class="pic"></div><div class="lbl"><span class="txt"></span></div>';
+      picture(apps[i], s.querySelector('.pic'));
+      label(s.querySelector('.txt'), labelOf(apps[i]), 26, i === sel ? DARK : '#eaf4ff', false, 196);
+    }
+    slots.appendChild(s);
+  }
+  label($('gPage'), `${p + 1} / ${pages.length}`, 24, '#a9d4f5', false);
+  const app = apps[sel], h = hash(app.pkg);
+  label($('dHead'), 'Details', 30, '#ffffff', false);
+  picture(app, $('big'));
+  label($('dName'), labelOf(app), 46, '#ffffff', true, 520);
+  label($('dPkg'), app.pkg === SETTINGS ? 'TV settings' : app.pkg, 22, '#a9d4f5', false, 520);
+  label($('dLine'), app.pkg === SETTINGS ? 'Adjust how this world works.' : LINES[h % LINES.length], 27, '#dcecfb', false, 520);
+}
+function showView() {
+  $('view').classList.toggle('hidden', view !== 'scene');
+  $('grid').classList.toggle('hidden', view !== 'grid');
+  $('hints').classList.remove('hidden');
+  hintLabels(); redraw();
+}
+function hintLabels() {
+  document.querySelectorAll('#hints .txt').forEach((el) => label(el, el.dataset.t, 28, '#f2f8ff', true));
+}
+function redraw() { if (view === 'scene') renderScene(); else renderGrid(); }
+
+// ---- input ----
+function moveBar(d) {
+  const n = sel + d;
+  if (n < 0 || n >= apps.length) return;
+  sel = n; sfx.move(); renderScene();
+}
+function move(dx, dy) {
+  const p = pageOf(sel), [a, b] = pages[p], k = sel - a;
+  if (dx) {
+    const col = k % COLS + dx;
+    if (col < 0 || col >= COLS || sel + dx >= b) { flip(dx, k); return; }
+    sel += dx;
+  } else {
+    const n = sel + dy * COLS;
+    if (n < a || n >= b) {
+      if (dy > 0 && Math.floor((b - 1 - a) / COLS) > Math.floor(k / COLS)) sel = b - 1;   // short last row
+      else return;
+    } else sel = n;
+  }
+  sfx.move(); renderGrid();
+}
+function flip(d, k) {
+  if (pages.length < 2) return;
+  const p = pageOf(sel), np = (p + d + pages.length) % pages.length, [a, b] = pages[np];
+  const row = Math.floor(k / COLS) * COLS;
+  sel = Math.min(a + row + (d > 0 ? 0 : COLS - 1), b - 1);
+  sfx.page(); renderGrid();
+}
+function use() {
+  const app = apps[sel]; if (!app) return;
+  busy = true; sfx.ok(); playMusic(false);
+  $('fade').classList.add('on');
+  setTimeout(() => {
+    scene.pause(); setTimeout(() => audioIdle(true), 500);   // after the OK sound has played out
+    if (window.Android) Android.launch(app.pkg);
+    else setTimeout(() => home(false), 700);   // browser preview: pretend we came back
+  }, 400);
+}
+// themes this TV has: each page theme sits next to this one as <name>.html; drop the menu rows for any that aren't
+document.querySelectorAll('#menuList [data-probe]').forEach((el) => {
+  const r = new XMLHttpRequest(), drop = () => { el.remove(); drawMenu(); };
+  r.onload = () => { if ((r.status !== 200 && r.status !== 0) || r.responseText.length < 100) drop(); };
+  r.onerror = drop;
+  try { r.open('GET', el.dataset.act + '.html'); r.send(); } catch (e) { drop(); }
+});
+function openMenu(open) {
+  menuOpen = open; menuSel = 0;
+  $('menu').classList.toggle('open', open); document.body.classList.toggle('menu', open); drawMenu();
+  if (open) sfx.ok(); else sfx.back();
+}
+function sceneName() {
+  if (pick === 'gallery') return 'Gallery';
+  const s = SCENES.find((x) => x.key === pick); return s ? s.label : 'Gallery';
+}
+function drawMenu() {
+  const items = [...$('menuList').children];
+  items.forEach((el, i) => {
+    let t = el.dataset.label || el.textContent; el.dataset.label = t;
+    if (el.dataset.act === 'sound') t = 'Sound: ' + (soundOn ? 'On' : 'Off');
+    if (el.dataset.act === 'view') t = 'View: ' + (view === 'scene' ? 'Scene' : 'Grid');
+    if (el.dataset.act === 'scene') t = 'Scene: ' + sceneName();
+    const on = i === menuSel;
+    el.classList.toggle('sel', on);
+    if (!el.firstChild || el.firstChild.nodeType === 3 || el._t !== t + on) {
+      el.innerHTML = '<span class="txt"></span>'; label(el.firstChild, t, 30, on ? DARK : '#eaf4ff', false, 420); el._t = t + on;
+    }
+  });
+  label($('menuHead'), 'Menu', 40, '#ffffff', true);
+  label($('menuNote'), 'Game assets: Nintendo / Monolith Soft. Scenes: Workshop.', 20, '#c9dbee', true, 600);
+}
+function cycleScene(d) {
+  const keys = ['gallery', ...SCENES.map((s) => s.key)];
+  pick = keys[(keys.indexOf(pick) + d + keys.length) % keys.length];
+  try { localStorage.setItem('xenoblade2.scene', pick); } catch (e) { /* not saved */ }
+  if (pick === 'gallery') scene.loop = SCENES.length < 2;
+  else loadScene(SCENES.findIndex((s) => s.key === pick), true);
+  drawMenu(); sfx.page();
+}
+function menuKey(key) {
+  const items = [...$('menuList').children], act = items[menuSel].dataset.act;
+  if (key === 'ArrowUp' || key === 'ArrowDown') { menuSel = (menuSel + (key === 'ArrowDown' ? 1 : -1) + items.length) % items.length; drawMenu(); sfx.move(); }
+  else if (key === 'Escape') openMenu(false);
+  else if ((key === 'ArrowLeft' || key === 'ArrowRight') && act === 'scene') cycleScene(key === 'ArrowRight' ? 1 : -1);
+  else if (key === 'Enter') {
+    if (act === 'close') openMenu(false);
+    else if (act === 'title') { openMenu(false); showTitle(); }
+    else if (act === 'scene') cycleScene(1);
+    else if (act === 'view') {
+      view = view === 'scene' ? 'grid' : 'scene';
+      try { localStorage.setItem('xenoblade2.view', view); } catch (e) { /* not saved */ }
+      drawMenu(); showView(); sfx.page();
+    } else if (act === 'sound') {
+      soundOn = !soundOn;
+      try { localStorage.setItem('xenoblade2.sound', soundOn ? 'on' : 'off'); } catch (e) { /* not saved */ }
+      if (!soundOn) playMusic(false); else playMusic(true);
+      audioIdle(!soundOn);
+      drawMenu(); sfx.ok();
+    } else if (window.Android) { sfx.ok(); Android.theme(act); }
+  }
+}
+window.tvKey = function (key, down, repeat) {
+  if (!down) return;
+  if (onTitle) { if (!repeat) titleKey(); return; }
+  if (busy) return;
+  if (menuOpen) { menuKey(key); return; }
+  if (key === 'Enter') { if (!repeat) use(); return; }
+  if (key === 'Escape') { openMenu(true); return; }
+  if (view === 'scene') {
+    if (key === 'ArrowLeft') moveBar(-1);
+    else if (key === 'ArrowRight') moveBar(1);
+    return;
+  }
+  switch (key) {
+    case 'ArrowUp': move(0, -1); break;
+    case 'ArrowDown': move(0, 1); break;
+    case 'ArrowLeft': move(-1, 0); break;
+    case 'ArrowRight': move(1, 0); break;
+  }
+};
+addEventListener('keydown', (e) => {
+  if (window.Android) return;   // on the TV, keys arrive through tvKey
+  if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Enter', 'Escape'].includes(e.key)) {
+    e.preventDefault(); tvKey(e.key, true, e.repeat);
+  }
+});
+// Home.java calls this on returning home: toTop = Home pressed while already home -> title screen.
+window.home = function (toTop) {
+  if (toTop) { openMenu(false); showTitle(); return; }
+  scene.play().catch(() => {}); audioIdle(false);
+  $('fade').classList.remove('on');
+  setTimeout(() => { busy = false; }, 350);
+  playMusic(true, true);   // the music starts over after an app, as the game's does after a load
+  redraw();
+};
+// the WebView can also be paused and resumed without home() (screensaver, the TV's own overlays)
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) { playMusic(false); scene.pause(); audioIdle(true); }
+  else { scene.play().catch(() => {}); audioIdle(false); if (!busy || onTitle) playMusic(true); }
+});
+
+// ---- title: the logo over the current scene, then the apps ----
+function showTitle() {
+  onTitle = true; busy = true;
+  $('view').classList.add('hidden'); $('grid').classList.add('hidden'); $('hints').classList.add('hidden');
+  $('title').classList.remove('hidden', 'leave');
+  scene.play().catch(() => {});
+  label($('pressTxt'), 'Press Any Button', 34, '#ffffff', true);
+  label($('copy'), '©2017 Nintendo / MONOLITHSOFT', 22, '#eaf4ff', true);
+  $('black').classList.add('clear');
+  $('logo').style.animation = 'none'; void $('logo').offsetWidth; $('logo').style.animation = '';
+  playMusic(true, true);
+  setTimeout(() => { busy = false; }, 900);
+}
+function titleKey() { if (!busy) leaveTitle(); }
+function leaveTitle() {
+  busy = true; sfx.start();
+  ['move', 'page', 'ok', 'back'].forEach((n) => { if (!clips[n]) loadClip(n); });
+  playMusic(true);   // a key press is what lets a browser start audio
+  $('title').classList.add('leave');
+  setTimeout(() => {
+    onTitle = false; $('title').classList.add('hidden');
+    showView();
+    setTimeout(() => { busy = false; }, 250);
+  }, 700);
+}
+
+// ---- clock ----
+function clock() { label($('clock'), new Date().toTimeString().slice(0, 5), 46, '#ffffff', true); }
+setInterval(clock, 5000);
+
+// ---- start ----
+const PREVIEW = ['TV', 'Nuvio', 'Spotify', 'Google Play Store', '', 'YouTube', 'Netflix', 'Prime Video', 'Stremio',
+  'YouTube Music', 'Fibe TV', 'Just Player', 'Media Player', 'Paramount+', 'TSN', 'PS Remote Play'];
+const preview = () => PREVIEW.map((name) => name
+  ? { pkg: 'preview.' + name.toLowerCase().replace(/\W/g, ''), label: name, banner: '' }
+  : { pkg: SETTINGS, label: 'System', banner: '' });
+function start(list) {
+  apps = list && list.length ? list : [{ pkg: SETTINGS, label: 'System', banner: '' }];
+  paginate(); clock(); loadClip('start');
+  startScenes(); showTitle();
+}
+// XMLHttpRequest, not fetch(): the TV loads this page from a file, where fetch() is not allowed.
+const req = new XMLHttpRequest();
+req.onload = () => { try { start(req.status === 200 || req.status === 0 ? JSON.parse(req.responseText) : preview()); } catch (e) { start(preview()); } };
+req.onerror = () => start(preview());
+req.open('GET', 'banners/apps.json'); req.send();
+</script>
+</body>
+</html>

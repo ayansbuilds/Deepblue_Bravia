@@ -15,3 +15,13 @@ launcher/tv-media/*
 !launcher/tv-media/art.loop.mp4
 sony-google-tv-debloat/
 .claude/
+launcher/cache/
+# the Signalis theme's game art, fonts and sounds: built locally by make_assets.py from your own install
+launcher/prototype/signalis/*
+!launcher/prototype/signalis/make_assets.py
+# the Xenoblade theme's game art, font, sounds and wallpaper scene: built locally by make_assets.py from your own copies
+launcher/prototype/xenoblade/*
+!launcher/prototype/xenoblade/make_assets.py
+# the Xenoblade 2 theme's game art, font, sounds and title-screen gallery: built locally by make_assets.py from your own copies
+launcher/prototype/xenoblade2/*
+!launcher/prototype/xenoblade2/make_assets.py

@@ -43,8 +43,8 @@ import java.util.Set;
 
 /**
  * Home screen activity: app list, remote keys, sounds and the optional media slots.
- * Two themes: "persona" is drawn natively by MenuView; "deck" is the deck-editor page (prototype/deck.html), shown in a
- * WebView from files/web/ and fed the real app list, the remote's keys and app launching. Back opens the page's menu;
+ * Themes: "persona" is drawn natively by MenuView; any other name is a web page, files/web/<name>.html (from
+ * prototype/: deck.html, static.html), shown in a WebView and fed the real app list, the remote's keys and app launching. Back opens the page's menu;
  * in the Persona theme, Back pressed twice switches to the deck theme.
  * Slots live in the app's external files dir (/sdcard/Android/data/com.deepblue.shell/files):
  *   art.intro.mp4 + art.loop.mp4  full-screen video background (replaces the procedural water)
@@ -52,11 +52,9 @@ import java.util.Set;
  */
 public class Home extends Activity implements MenuView.Host {
     static final String SETTINGS_PKG = "com.android.tv.settings";
-    /** Page 1, in this order; everything else follows by use. */
+    /** Page 1, in this order, then System; page 1 holds only these. Everything else follows on page 2+ by use. */
     private static final List<String> PINNED = List.of(
-            "com.google.android.youtube.tv", "com.google.android.youtube.tvmusic", "com.plexapp.android",
-            "com.netflix.ninja", "com.amazon.amazonvideo.livingroom", "com.limelight",
-            "com.alphainventor.filemanager", "com.android.vending");
+            "com.sony.dtv.tvlin", "com.nuvio.app", "com.spotify.tv.android", "com.android.vending");
     private static final String TAG = "DeepBlue";
 
     private MenuView view;
@@ -89,8 +87,9 @@ public class Home extends Activity implements MenuView.Host {
         webDir = new File(dir, "web");
         String asked = getIntent().getStringExtra("theme");  // adb: am start -n com.deepblue.shell/.Home --es theme deck
         if (asked != null) settings().edit().putString("theme", asked).apply();
-        if ("deck".equals(settings().getString("theme", "persona")) && new File(webDir, "deck.html").isFile()) {
-            startDeck();
+        String theme = settings().getString("theme", "persona");
+        if (!"persona".equals(theme) && theme.matches("[a-z0-9_-]+") && new File(webDir, theme + ".html").isFile()) {
+            startWeb(theme);
             return;
         }
         introFile = new File(dir, "art.intro.mp4");
@@ -129,7 +128,8 @@ public class Home extends Activity implements MenuView.Host {
             else if (back) web.evaluateJavascript("window.home && home(false)", null);
             return;
         }
-        view.setApps(loadApps());
+        List<MenuView.App> apps = loadApps();
+        view.setApps(apps, firstPageSize(apps));
         enter(false);
     }
 
@@ -158,11 +158,20 @@ public class Home extends Activity implements MenuView.Host {
     private SharedPreferences settings() { return getSharedPreferences("settings", MODE_PRIVATE); }
 
     private void switchTheme(String name) {
-        settings().edit().putString("theme", name).apply();
+        SharedPreferences.Editor e = settings().edit().putString("theme", name);
+        if (!"persona".equals(name)) e.putString("lastWeb", name);  // where Back twice in Persona returns to
+        e.apply();
         recreate();
     }
 
-    private void startDeck() {
+    /** The page theme Back twice in Persona goes to: the last one used, else Signalis, Deck or Static, if installed. */
+    private String webThemeToReturnTo() {
+        for (String t : new String[] {settings().getString("lastWeb", ""), "signalis", "deck", "static"})
+            if (t.matches("[a-z0-9_-]+") && new File(webDir, t + ".html").isFile()) return t;
+        return null;
+    }
+
+    private void startWeb(String theme) {
         writeApps();
         web = new WebView(this);
         web.setBackgroundColor(Color.BLACK);
@@ -180,7 +189,7 @@ public class Home extends Activity implements MenuView.Host {
             }
         });
         web.addJavascriptInterface(new Bridge(), "Android");  // only ever loads the local page below
-        web.loadUrl("file://" + new File(webDir, "deck.html").getPath());
+        web.loadUrl("file://" + new File(webDir, theme + ".html").getPath());
         setContentView(web);
     }
 
@@ -273,12 +282,14 @@ public class Home extends Activity implements MenuView.Host {
 
     @Override
     public void onBackPressed() {
-        // home screen: nothing to go back to, so Back twice switches to the deck theme (when its files are on the TV)
-        if (!new File(webDir, "deck.html").isFile()) return;
+        // home screen: nothing to go back to, so Back twice switches back to a page theme (the last one used)
+        String next = webThemeToReturnTo();
+        if (next == null) return;
         long now = System.currentTimeMillis();
-        if (now - backAt < 2500) { switchTheme("deck"); return; }
+        if (now - backAt < 2500) { switchTheme(next); return; }
         backAt = now;
-        Toast.makeText(this, "Press Back again for the Deck theme", Toast.LENGTH_SHORT).show();
+        String label = next.equals("deck") ? "Duel Academy" : Character.toUpperCase(next.charAt(0)) + next.substring(1);
+        Toast.makeText(this, "Press Back again for the " + label + " theme", Toast.LENGTH_SHORT).show();
     }
 
     @Override
@@ -306,7 +317,8 @@ public class Home extends Activity implements MenuView.Host {
         Intent query = new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LEANBACK_LAUNCHER);
         for (ResolveInfo ri : pm.queryIntentActivities(query, 0)) {
             String pkg = ri.activityInfo.packageName;
-            if (pkg.equals(getPackageName()) || !seen.add(pkg)) continue;  // one entry per app
+            // one entry per app; TV Settings is the System entry, so it isn't listed twice
+            if (pkg.equals(getPackageName()) || pkg.equals(SETTINGS_PKG) || !seen.add(pkg)) continue;
             MenuView.App a = new MenuView.App();
             a.pkg = pkg;
             a.name = ri.loadLabel(pm).toString();
@@ -325,7 +337,7 @@ public class Home extends Activity implements MenuView.Host {
             if (px != py) return px - py;
             return x.launches != y.launches ? y.launches - x.launches : x.label.compareTo(y.label);
         });
-        MenuView.App sys = new MenuView.App();  // last entry, like SYSTEM in the reference menu
+        MenuView.App sys = new MenuView.App();  // closes page 1, right after the pinned apps
         sys.pkg = SETTINGS_PKG;
         sys.label = "SYSTEM";
         sys.name = "System";
@@ -336,8 +348,17 @@ public class Home extends Activity implements MenuView.Host {
         } catch (PackageManager.NameNotFoundException ignored) {
             // no TV settings package: the entry still opens Settings, just without a preview
         }
-        list.add(sys);
+        int pinned = 0;
+        while (pinned < list.size() && pinRank(list.get(pinned).pkg) < PINNED.size()) pinned++;
+        list.add(pinned, sys);
         return list;
+    }
+
+    /** Page 1 = the pinned apps that are installed, plus System. */
+    private static int firstPageSize(List<MenuView.App> apps) {
+        int n = 0;
+        while (n < apps.size() && (pinRank(apps.get(n).pkg) < PINNED.size() || SETTINGS_PKG.equals(apps.get(n).pkg))) n++;
+        return n;
     }
 
     private static int pinRank(String pkg) {

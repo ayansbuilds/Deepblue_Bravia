@@ -1,0 +1,779 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Signalis Home</title>
+<!-- Signalis theme for DeepBlue. A title screen, then an inventory-style app grid on a CRT.
+     The game's images, pixel fonts and sounds are NOT in this repository: signalis/make_assets.py builds them from
+     your own install (private, non-commercial use with rose-engine's permission). Without them the page still works,
+     with plain frames and synthesised sounds.
+     On the TV, Home.java feeds banners/apps.json, the remote (tvKey) and Android.launch / Android.theme;
+     in a browser, arrow keys + Enter drive it and Esc is Back. -->
+<style>
+@font-face { font-family: visitor; src: url(signalis/visitor.ttf); }
+@font-face { font-family: munro; src: url(signalis/munro.ttf); }
+@font-face { font-family: dos; src: url(signalis/dos.ttf); }
+:root {
+  --ink: #e8e2d6; --dim: #8d8a86; --red: #d23a22; --red-deep: #5a0d08; --panel: #141314; --line: #3a3536;
+}
+* { box-sizing: border-box; margin: 0; padding: 0; }
+html, body { width: 100%; height: 100%; overflow: hidden; background: #000; color: var(--ink); }
+body { font-family: munro, 'Courier New', monospace; }
+img, .px { image-rendering: pixelated; image-rendering: crisp-edges; }
+#stage { position: absolute; width: 1920px; height: 1080px; transform-origin: 0 0; overflow: hidden; background: #000; }
+.layer { position: absolute; inset: 0; }
+.hidden { display: none !important; }
+
+/* ---------- title screen ---------- */
+#title { background: #000; transition: opacity .5s; }
+#title .bg { position: absolute; inset: 0; width: 1920px; height: 1080px; }
+#title .crosses { position: absolute; inset: 0; width: 1920px; height: 1080px; opacity: .55; animation: drift 24s linear infinite; }
+@keyframes drift { from { transform: translateY(0); } to { transform: translateY(-120px); } }
+#title .fallback { position: absolute; top: 400px; width: 100%; text-align: center; font: 72px visitor, monospace; letter-spacing: 64px; }
+#press { position: absolute; top: 820px; width: 100%; text-align: center; font: 36px visitor, monospace; letter-spacing: 10px;
+  animation: blink 1.6s steps(1) infinite; }
+@keyframes blink { 50% { opacity: 0; } }
+#credit { position: absolute; right: 60px; bottom: 40px; height: 92px; opacity: .8; }
+#title.leave { opacity: 0; }
+#title .glitch { position: absolute; inset: 0; background: var(--red-deep); mix-blend-mode: screen; opacity: 0; }
+#title.leave .glitch { animation: flash .5s steps(4); }
+@keyframes flash { 0% { opacity: .8; } 50% { opacity: .1; } 75% { opacity: .5; } 100% { opacity: 0; } }
+
+/* ---------- eye screen: an original eye that watches the chosen app, over a scrolling bar of apps ---------- */
+#eyes { background: #2a2a2e; }
+#eyes svg { position: absolute; inset: 0; width: 1920px; height: 1080px; }
+/* the game's own title-screen eye, drawn from its layers (signalis/eye-*.png) at the game's 640x360 and scaled up
+   with hard pixels like the original; the SVG eye above is the fallback */
+#eyeCv:not(.hidden) ~ .shade { display: none; }  /* the game eye carries its own vignette */
+#eyeCv { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; image-rendering: pixelated;
+  image-rendering: crisp-edges; }
+#eyes .crosses { position: absolute; inset: 0; width: 1920px; height: 1080px; opacity: .5; }
+#eyes .shade { position: absolute; inset: 0; pointer-events: none;
+  background: radial-gradient(ellipse 75% 70% at 50% 42%, transparent 40%, rgba(0,0,0,.65) 100%); }
+/* white-space: pre, not &nbsp;: the DOS font draws a non-breaking space as "á" (code page 437) */
+#eyeInfo, #barArrows { white-space: pre; }
+#eyeInfo { position: absolute; left: 70px; top: 56px; font: 24px dos, monospace; color: var(--dim); letter-spacing: 2px; }
+#eyeInfo b { color: var(--red); font-weight: normal; }
+#eyeClock { position: absolute; right: 70px; top: 50px; font: 40px visitor, monospace; color: var(--ink); }
+#bar { position: absolute; left: 0; right: 0; top: 830px; height: 110px; overflow: hidden; }
+#track { position: absolute; left: 40px; top: 0; display: flex; gap: 80px; transition: transform .22s ease-out; }
+.app { width: 400px; flex: none; text-align: center; }
+.app .lbl { height: 52px; font: 32px munro, monospace; color: var(--red); white-space: nowrap; overflow: hidden;
+  text-overflow: ellipsis; padding: 0 10px; text-shadow: 0 0 12px rgba(226, 80, 46, .45); }
+.app .tag { height: 24px; background: #e2502e; color: #8a2412; font: 16px visitor, monospace; letter-spacing: 16px;
+  line-height: 24px; white-space: nowrap; overflow: hidden; padding-left: 16px; }
+.app.on .lbl { color: #ffd9cc; }
+.app.on .tag { background: #ece9e4; color: #2a2628; box-shadow: 0 0 22px rgba(255, 255, 255, .35); }
+#barArrows { position: absolute; left: 0; right: 0; top: 968px; text-align: center; font: 24px dos, monospace; color: var(--dim);
+  letter-spacing: 4px; }
+
+/* ---------- grid screen: styled after the game's radio / inventory terminal ----------
+   a rounded CRT in a black bezel, three panels with orange top bars (white on the one in use), white label tabs,
+   orange readouts and label bars, a cyan status box */
+#inv { background: #050505; --org: #f0571f; --org-ink: #4a1406; --ink2: #d9d6cf; --line: #3b3b3b; --panel: #161616; }
+#crtScreen { position: absolute; left: 84px; top: 62px; width: 1752px; height: 912px; border-radius: 46px / 40px;
+  background: radial-gradient(ellipse 80% 75% at 50% 45%, #1d1d1d 0%, #141414 60%, #0b0b0b 100%);
+  box-shadow: 0 0 0 18px #0d0d0d, 0 0 0 20px #1a1a1a, inset 0 0 90px 30px rgba(0,0,0,.85); overflow: hidden; }
+#crtScreen::after { content: ''; position: absolute; inset: 0; pointer-events: none; border-radius: inherit;
+  background: radial-gradient(ellipse 72% 70% at 50% 45%, transparent 55%, rgba(0,0,0,.55) 100%); }
+.pnl { position: absolute; top: 62px; height: 770px; border: 3px solid #7a2a0e; border-top: 0; background: var(--panel); }
+.pnl > .bar { position: absolute; left: -3px; right: -3px; top: 0; height: 26px; background: var(--org); }
+.pnl.on > .bar { background: #ece9e3; }
+.pnl.on { border-color: #8d8a85; }
+.pnl > .tag { position: absolute; left: 50%; top: 46px; transform: translateX(-50%); min-width: 300px; height: 42px;
+  padding: 0 24px; background: #ece9e3; color: #6a6762; font: 30px visitor, monospace; letter-spacing: 6px;
+  display: flex; align-items: center; justify-content: center; white-space: nowrap; }
+.sub { position: absolute; height: 34px; background: var(--org); color: var(--org-ink); font: 26px visitor, monospace;
+  letter-spacing: 6px; display: flex; align-items: center; justify-content: center; white-space: nowrap; }
+#pRecv { left: 72px; width: 470px; }
+#pMem { left: 568px; width: 640px; }
+#pDiag { left: 1234px; width: 446px; }
+
+/* receiver: the time as the frequency readout, the pages as the left-hand switches, the chosen app transcribed */
+#freq { position: absolute; left: 96px; top: 118px; width: 330px; height: 150px; border: 2px solid var(--line);
+  display: flex; align-items: center; justify-content: center; }
+#freq #clock { font: 128px visitor, monospace; color: var(--org); letter-spacing: 2px;
+  text-shadow: 0 0 18px rgba(240, 87, 31, .45); }
+#freq small { position: absolute; font: 22px visitor, monospace; color: #555; bottom: -32px; letter-spacing: 3px; }
+#freq .l { left: 0; } #freq .r { right: 0; }
+#chips { position: absolute; left: 22px; top: 318px; width: 112px; display: flex; flex-direction: column; gap: 12px; }
+#chips div { height: 36px; border: 3px solid #4a4a4a; color: #4a4a4a; font: 22px visitor, monospace; letter-spacing: 3px;
+  display: flex; align-items: center; justify-content: center; white-space: nowrap; overflow: hidden; }
+#chips div.has { border-color: var(--org); color: var(--org); }
+#chips div.on { background: var(--org); color: var(--org-ink); border-color: var(--org); }
+#meter { position: absolute; left: 160px; top: 318px; width: 280px; height: 232px; }
+#meter .scale { font: 20px visitor, monospace; color: #555; letter-spacing: 2px; display: flex; justify-content: space-between; }
+#meter .bars { position: absolute; left: 6px; right: 6px; top: 52px; bottom: 30px;
+  background: repeating-linear-gradient(90deg, #5c5c5c 0 3px, transparent 3px 12px); opacity: .55; }
+#meter .needle { position: absolute; top: 28px; width: 4px; height: 18px; background: var(--org); transition: left .2s; }
+#meter .count { position: absolute; left: 6px; bottom: 0; font: 20px visitor, monospace; color: #555; letter-spacing: 2px; }
+#pRecv .sub { left: 18px; right: 18px; top: 576px; }
+#trans { position: absolute; left: 18px; right: 18px; top: 610px; bottom: 16px; border: 3px solid var(--org); border-top: 0;
+  padding: 22px 24px 0; }
+#name { font: 50px munro, monospace; color: var(--ink2); line-height: 1; white-space: nowrap; overflow: hidden;
+  text-overflow: ellipsis; text-transform: uppercase; }
+#pkg { margin-top: 14px; font: 24px dos, monospace; color: #8a8782; word-break: break-all; }
+
+/* memory: the apps; the chosen one lit like the game's NO DATA bar, empty slots crossed out */
+#grid { position: absolute; left: 32px; top: 122px; width: 576px; display: grid; grid-template-columns: repeat(4, 129px);
+  grid-auto-rows: 182px; gap: 18px 20px; }
+.slot { position: relative; border: 2px solid #5a5a5a; }
+.slot .pic { position: absolute; left: 6px; right: 6px; top: 6px; height: 118px; overflow: hidden; background: #0e0e0e;
+  display: flex; align-items: center; justify-content: center; filter: grayscale(1) brightness(.6) contrast(1.15); }
+.slot .pic img { width: 100%; height: 100%; object-fit: cover; }
+.slot .initials { font: 44px visitor, monospace; letter-spacing: 3px; color: #777; }
+.slot .lbl { position: absolute; left: 6px; right: 6px; bottom: 6px; height: 40px; border: 2px solid #4a4a4a; color: #777;
+  font: 18px visitor, monospace; letter-spacing: 2px; line-height: 36px; text-align: center;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding: 0 6px; }
+.slot.on { border-color: var(--org); box-shadow: 0 0 22px rgba(240, 87, 31, .35); }
+.slot.on .pic { filter: none; }
+.slot.on .lbl { background: var(--org); border-color: var(--org); color: var(--org-ink); }
+.slot.on .initials { color: var(--ink2); }
+.slot.empty { border-color: #333; background:
+  linear-gradient(to top right, transparent calc(50% - 1px), #3e3e3e 50%, transparent calc(50% + 1px)); }
+#page { position: absolute; left: 0; right: 0; bottom: 18px; text-align: center; font: 24px visitor, monospace;
+  color: #666; letter-spacing: 6px; }
+
+/* diagnostics: the chosen app's banner framed like the psychogram, its number and a status box */
+#pDiag .sub.top { left: 92px; right: 92px; top: 108px; }
+#pDiag .sub.bot { left: 92px; right: 92px; top: 418px; }
+#pDiag .side { position: absolute; top: 150px; width: 26px; height: 256px; background: var(--org); }
+#pDiag .side.l { left: 52px; } #pDiag .side.r { right: 52px; }
+#big { position: absolute; left: 92px; right: 92px; top: 150px; height: 256px; background: #0b0b0b; border: 2px solid #777;
+  display: flex; align-items: center; justify-content: center; overflow: hidden; }
+#big img { width: 100%; height: 100%; object-fit: cover; }
+#big .initials { font: 96px visitor, monospace; color: var(--ink2); }
+#big::after { content: ''; position: absolute; inset: 0;
+  background: repeating-linear-gradient(0deg, rgba(0,0,0,.25) 0 2px, transparent 2px 4px); }
+#desc { position: absolute; left: 40px; right: 40px; top: 478px; font: 24px munro, monospace; color: #9a9790; line-height: 1.25;
+  height: 64px; overflow: hidden; }
+#status { position: absolute; left: 40px; top: 572px; width: 290px; height: 108px; background: #39b7e8; border: 3px solid #9fe3ff;
+  box-shadow: 0 0 20px rgba(57, 183, 232, .35); color: #0d3a52; padding: 10px 14px; }
+#status b { display: block; text-align: right; font: 34px visitor, monospace; font-weight: normal; letter-spacing: 3px; }
+#status span { position: absolute; left: 14px; bottom: 10px; font: 30px visitor, monospace; letter-spacing: 3px; }
+#status i { position: absolute; left: 60px; top: 14px; width: 3px; height: 54px; background: #0d3a52; font-style: normal; }
+#pDiag .logo { position: absolute; right: 26px; bottom: 26px; height: 64px; }
+#date { position: absolute; left: 40px; bottom: 26px; font: 22px dos, monospace; color: #666; }
+#hdrNo { position: absolute; left: 40px; top: 700px; font: 22px visitor, monospace; color: #666; letter-spacing: 3px; }
+
+#foot { position: absolute; left: 0; right: 0; top: 995px; height: 60px; display: flex; justify-content: center; gap: 150px;
+  align-items: center; font: 40px munro, monospace; color: #e4e1da; letter-spacing: 1px; }
+#foot span { display: flex; align-items: center; }
+#foot b { min-width: 40px; padding: 0 8px; height: 36px; line-height: 36px; margin-right: 14px;
+  background: #e4e1da; color: #111; font: 24px visitor, monospace; text-align: center; }
+/* ---------- menu (Back) ---------- */
+#menu { position: absolute; left: 660px; top: 330px; width: 600px; background: var(--panel); border: 3px solid var(--ink);
+  z-index: 8; display: none; padding-bottom: 20px; }
+#menu.open { display: block; }
+#menu h2 { background: var(--ink); color: #120c0c; font: 32px visitor, monospace; letter-spacing: 8px; padding: 10px 24px;
+  font-weight: normal; margin-bottom: 14px; }
+#menu div { font: 38px munro, monospace; padding: 8px 24px 8px 64px; position: relative; color: var(--dim); }
+#menu div.sel { color: var(--ink); background: var(--red-deep); }
+#menu div.sel::before { content: '▶'; position: absolute; left: 24px; color: var(--red); }
+#menu small { display: block; font: 20px dos, monospace; color: var(--dim); padding: 16px 24px 0; }
+
+/* ---------- CRT finish over everything ---------- */
+#scan { position: absolute; inset: 0; z-index: 9; pointer-events: none;
+  background: repeating-linear-gradient(0deg, rgba(0,0,0,.08) 0 2px, transparent 2px 4px); }
+#crt { position: absolute; inset: 0; z-index: 10; pointer-events: none; background: #000; opacity: 0; }
+#crt.off { animation: off .38s forwards; }
+#crt.on { animation: on .34s forwards; }
+@keyframes off { 0% { opacity: 0; clip-path: inset(0 0 0 0); } 60% { opacity: 1; clip-path: inset(49.5% 0 49.5% 0); background: #e8e2d6; }
+  100% { opacity: 1; clip-path: inset(0 0 0 0); background: #000; } }
+@keyframes on { 0% { opacity: 1; } 100% { opacity: 0; } }
+</style>
+</head>
+<body>
+<div id="stage">
+  <div id="title" class="layer">
+    <img class="bg px" src="signalis/title.png" alt="">
+    <img class="crosses px" src="signalis/crosses.png" alt="">
+    <div class="fallback hidden">HOME TERMINAL</div>
+    <div id="press">PRESS ANY BUTTON</div>
+    <img id="credit" class="px" src="signalis/credit.png" alt="">
+    <div class="glitch"></div>
+  </div>
+
+  <div id="eyes" class="layer hidden">
+    <!-- an original eye, drawn here: angular flat shading, a segmented optic iris that follows the chosen app -->
+    <svg viewBox="0 0 1920 1080" xmlns="http://www.w3.org/2000/svg">
+      <defs>
+        <clipPath id="almond"><path d="M400 452 L640 300 L900 236 L1190 250 L1420 330 L1560 436 L1360 570 L1080 628 L780 612 L560 548 Z"/></clipPath>
+        <linearGradient id="white" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0" stop-color="#4b5060"/><stop offset=".35" stop-color="#9aa0b3"/><stop offset=".72" stop-color="#d3d6e2"/>
+          <stop offset="1" stop-color="#a9adbd"/></linearGradient>
+        <radialGradient id="irisGlow" cx=".5" cy=".7" r=".62">
+          <stop offset="0" stop-color="#7ff0ff"/><stop offset=".35" stop-color="#2fb8ec"/><stop offset=".7" stop-color="#145b93"/>
+          <stop offset="1" stop-color="#0a2340"/></radialGradient>
+        <radialGradient id="redCore" cx=".5" cy=".5" r=".5"><stop offset="0" stop-color="#ffc2a8"/><stop offset=".45" stop-color="#e8603c"/>
+          <stop offset="1" stop-color="#c63a22" stop-opacity="0"/></radialGradient>
+        <linearGradient id="plane" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#4a4f5c"/><stop offset="1" stop-color="#30343e"/></linearGradient>
+      </defs>
+      <rect width="1920" height="1080" fill="#2b2e36"/>
+      <!-- zoomed in so the eye runs off the frame -->
+      <g transform="translate(-560 -232) scale(1.56)">
+        <!-- the face around the eye: big flat blue-grey planes -->
+        <polygon points="0,0 1920,0 1920,180 1500,120 900,150 300,260 0,380" fill="#3b404b"/>
+        <polygon points="0,380 300,260 420,420 330,700 0,860" fill="url(#plane)"/>
+        <polygon points="1920,180 1500,120 1640,300 1700,600 1920,720" fill="#262a32"/>
+        <polygon points="330,700 560,700 900,760 1300,720 1700,600 1920,720 1920,1080 0,1080 0,860" fill="#4c5160"/>
+        <polygon points="560,700 900,760 1300,720 1500,690 1200,820 800,830" fill="#575c6b"/>
+        <polygon points="300,262 900,152 1500,122 1640,300 1440,250 1180,190 880,180 600,232" fill="#1b1d23"/>
+        <polygon points="1210,700 1520,640 1700,600 1600,700 1300,760" fill="#3f4450"/>
+        <!-- abstract slate panels slicing across the corners -->
+        <polygon points="0,140 120,90 420,900 330,960" fill="#1a1f2a"/>
+        <polygon points="1700,0 1820,0 1560,560 1500,520" fill="#1d2330"/>
+        <g id="blinker">
+          <path d="M370 456 L630 280 L900 214 L1200 228 L1440 316 L1600 440 L1380 594 L1080 656 L770 640 L540 566 Z" fill="#121318"/>
+          <g clip-path="url(#almond)">
+            <rect x="380" y="200" width="1200" height="460" fill="url(#white)"/>
+            <g id="iris">
+              <circle cx="980" cy="420" r="186" fill="#05101c"/>
+              <circle cx="980" cy="420" r="168" fill="url(#irisGlow)"/>
+              <circle cx="980" cy="420" r="168" fill="none" stroke="#071a2c" stroke-width="14" opacity=".8"/>
+              <circle cx="980" cy="410" r="98" fill="#050a12"/>
+              <ellipse cx="980" cy="452" rx="62" ry="40" fill="url(#redCore)"/>
+            </g>
+            <path d="M380 200 L1580 200 L1580 340 L1420 330 L1190 262 L900 250 L640 312 L380 470 Z" fill="#05070c" opacity=".42"/>
+            <ellipse id="shine" cx="1090" cy="318" rx="64" ry="36" fill="#f6f8ff" opacity=".95"/>
+            <!-- the eyelid that comes down to blink -->
+            <path id="lid" d="M360 -260 L1600 -260 L1600 330 L1420 320 L1190 252 L900 240 L640 302 L360 460 Z" fill="#3a3f4b" transform="translate(0 -320)"/>
+          </g>
+          <path d="M384 456 L640 290 L900 226 L1190 240 L1430 322 L1590 438 L1520 400 L1410 340 L1186 262 L902 250 L650 312 Z" fill="#0a0b0e"/>
+          <path d="M1430 322 L1640 360 L1560 380 Z M1500 372 L1700 430 L1590 430 Z M1380 300 L1560 300 L1460 330 Z" fill="#0a0b0e"/>
+          <path d="M560 548 L780 612 L1080 628 L1360 570 L1550 446 L1370 590 L1080 646 L770 630 L540 560 Z" fill="#1d2027"/>
+          <path d="M600 210 L900 168 L1200 180 L1470 250 L1180 196 L900 188 Z" fill="#14161b"/>
+          <path d="M1200 600 L1420 560 L1250 610 Z M1260 630 L1470 580 L1300 640 Z M1330 650 L1500 600 L1360 660 Z" fill="#1d2027" opacity=".8"/>
+        </g>
+      </g>
+    </svg>
+    <canvas id="eyeCv" width="640" height="360" class="hidden"></canvas>
+    <img class="crosses px" src="signalis/crosses.png" alt="">
+    <div class="shade"></div>
+    <div id="eyeInfo"></div><div id="eyeClock"></div>
+    <div id="bar"><div id="track"></div></div>
+    <div id="barArrows">◀ ▶ SELECT    OK OPEN    BACK MENU</div>
+  </div>
+
+  <div id="inv" class="layer hidden">
+    <div id="crtScreen">
+      <section class="pnl" id="pRecv">
+        <div class="bar"></div><div class="tag">RECEIVER</div>
+        <div id="freq"><span id="clock"></span><small class="l">TIME</small><small class="r">HRS</small></div>
+        <div id="chips"></div>
+        <div id="meter"><div class="scale"><span>01</span><span>02</span><span>03</span><span>04</span><span>05</span></div>
+          <div class="needle"></div><div class="bars"></div><div class="count"></div></div>
+        <div class="sub">TRANSCRIPTION</div>
+        <div id="trans"><div id="name"></div><div id="pkg"></div></div>
+      </section>
+      <section class="pnl on" id="pMem">
+        <div class="bar"></div><div class="tag">MEMORY</div>
+        <div id="grid"></div>
+        <div id="page"></div>
+      </section>
+      <section class="pnl" id="pDiag">
+        <div class="bar"></div><div class="tag">DIAGNOSTICS</div>
+        <div class="sub top" id="hdrTxt"></div>
+        <div class="side l"></div><div id="big"></div><div class="side r"></div>
+        <div class="sub bot">OPERATOR</div>
+        <div id="desc"></div>
+        <div id="status"><i></i><b>NOMINAL</b><span id="unitName"></span></div>
+        <div id="hdrNo"></div>
+        <img class="logo px" src="signalis/lstr.png" alt="">
+        <div id="date"></div>
+      </section>
+    </div>
+    <div id="foot"><span><b>OK</b>OPEN</span><span><b>◀▶</b>SELECT</span><span><b>BACK</b>MENU</span></div>
+  </div>
+
+  <div id="menu"><h2>MENU</h2><div data-act="close">RESUME</div><div data-act="title">TITLE SCREEN</div><div data-act="view">VIEW: EYE</div>
+    <div data-act="sound">SOUND: ON</div><div data-act="static" data-probe>THEME: STATIC</div>
+    <div data-act="deck" data-probe>THEME: DUEL ACADEMY</div>
+    <div data-act="xenoblade" data-probe>THEME: XENOBLADE</div><div data-act="xenoblade2" data-probe>THEME: XENOBLADE 2</div><div data-act="persona">THEME: PERSONA</div>
+    <small>Signalis theme. Game assets are rose-engine's, for private use.</small></div>
+
+  <div id="scan"></div><div id="crt"></div>
+</div>
+<script>
+'use strict';
+const $ = (id) => document.getElementById(id);
+const COLS = 4, PAGE = 12, SETTINGS = 'com.android.tv.settings';
+let apps = [], pages = [], sel = 0, menuOpen = false, menuSel = 0, busy = true, onTitle = true, soundOn = true;
+let view = 'eye';  // 'eye': the watching eye over a bar of apps; 'grid': the inventory grid
+try {
+  soundOn = localStorage.getItem('signalis.sound') !== 'off';
+  view = localStorage.getItem('signalis.view') === 'grid' ? 'grid' : 'eye';
+} catch (e) { /* storage may be unavailable */ }
+
+// ---- fit the 1920x1080 stage to the screen ----
+function fit() {
+  const w = document.documentElement.clientWidth || innerWidth, h = document.documentElement.clientHeight || innerHeight;
+  const s = Math.min(w / 1920, h / 1080), st = $('stage').style;
+  st.transform = `scale(${s})`; st.left = (w - 1920 * s) / 2 + 'px'; st.top = (h - 1080 * s) / 2 + 'px';
+}
+addEventListener('resize', fit); fit();
+
+// ---- art: built locally by make_assets.py; without it, plain frames ----
+let haveArt = true;
+$('title').querySelector('.bg').onerror = () => {
+  haveArt = false; document.body.classList.add('noart');
+  document.querySelectorAll('#stage img').forEach((im) => { if (!im.complete || !im.naturalWidth) im.classList.add('hidden'); });
+  $('title').querySelector('.fallback').classList.remove('hidden');
+};
+document.querySelectorAll('#stage img').forEach((im) => im.addEventListener('error', () => im.classList.add('hidden')));
+// ---- the game's title-screen eye (built by make_assets.py); until all its layers load, the drawn SVG eye shows ----
+// Measured from the game's menu: the iris and eyeball hold still and stare, while the face around them breathes
+// (a 9 s rise and fall, the brow lifting ~12 px) and blinks now and then through three lid frames.
+let realEye = false;
+const EYE = {};
+(() => {
+  const names = ['face', 'hair', 'white', 'iris', 'core', 'ret', 'dot', 'shine', 'lid1', 'lid2', 'lid3'];
+  let left = names.length;
+  names.forEach((n) => {
+    const im = new Image();
+    im.onload = () => { EYE[n] = im; if (--left === 0) { realEye = true; $('eyeCv').classList.remove('hidden'); } };
+    im.src = `signalis/eye-${n}.png`;
+  });
+})();
+const RAD = -3.12 * Math.PI / 180, COS = Math.cos(RAD), SIN = Math.sin(RAD);
+const FACE = { s: 2.565, x: -565, y: -658 };          // face texture -> 1920x1080 stage, at rest
+const faceAt = (fx, fy) => [FACE.s * (COS * fx - SIN * fy) + FACE.x, FACE.s * (SIN * fx + COS * fy) + FACE.y];
+const WHITE_AT = faceAt(168, 77), SHINE_AT = faceAt(366.3, 492.4);
+const LIDS = { lid1: [298, 354], lid2: [279, 355], lid3: [275, 339] };   // where each lid frame sits on the face
+let blinkAt = -1, irisGlow = null;
+function breathAt(ms) {                                // 0 at rest .. 1 breathed in: rise 2.5 s, hold 2, fall 2, rest 2.5
+  const t = (ms / 1000) % 9, ease = (x) => x * x * (3 - 2 * x);
+  return t < 2.5 ? ease(t / 2.5) : t < 4.5 ? 1 : t < 6.5 ? 1 - ease((t - 4.5) / 2) : 0;
+}
+function lidAt(ms) {                                   // the game's blink: 2 frames down, 6 shut, 2 up (at 60 fps)
+  if (blinkAt < 0) return null;
+  const t = ms - blinkAt;
+  if (t > 250) { blinkAt = -1; return null; }
+  return t < 35 ? 'lid1' : t < 70 ? 'lid2' : t < 180 ? 'lid3' : t < 215 ? 'lid2' : 'lid1';
+}
+function drawEye(ms) {
+  const c = $('eyeCv').getContext('2d'), K = 1 / 3;   // stage pixels -> canvas pixels
+  // draw img with screen = s * rotation * p + (tx, ty); lift = the breath's vertical stretch, for face layers
+  const put = (img, s, tx, ty, lift, dx = 0, dy = 0) => {
+    const m = lift ? 1 + .0083 * lift : 1, n = lift ? -14.1 * lift : 0;
+    c.setTransform(K * s * COS, K * s * SIN * m, -K * s * SIN, K * s * COS * m, K * tx, K * (ty * m + n));
+    c.drawImage(img, dx, dy);
+  };
+  const b = breathAt(ms), gx = eye.x * .6, gy = (eye.y - 36) * .8;
+  c.setTransform(1, 0, 0, 1, 0, 0); c.fillStyle = '#000'; c.fillRect(0, 0, 640, 360);
+  put(EYE.white, FACE.s * 1.1733, WHITE_AT[0], WHITE_AT[1], 0);
+  // the iris: its disk 470 px across as in the game (2.45x), centred at (881, 466) and turned toward the chosen app.
+  // Measured from the menu: the red core sits 54 px below the centre, the reticle 31 px above and 19 px left.
+  let s = 2.45, cx = 881 + gx, cy = 466 + gy;
+  const ix = cx - s * (COS * 105 - SIN * 105), iy = cy - s * (SIN * 105 + COS * 105);
+  put(EYE.iris, s, ix, iy, 0);
+  put(EYE.core, s * .96, cx + 4 - s * .96 * 17, cy + 54 - s * .96 * 16, 0);   // ~80 px across
+  put(EYE.ret, s * .9, cx - 19 - s * .9 * 8.5, cy - 31 - s * .9 * 12.5, 0);
+  // the game's glow: a soft copy of the iris added on top merges the crescent's segments into one bright band
+  if (!irisGlow) {
+    // blur by shrinking and enlarging (works on every WebView, unlike ctx.filter)
+    const small = document.createElement('canvas'); small.width = small.height = 84;
+    small.getContext('2d').drawImage(EYE.iris, 0, 0, 84, 84);
+    irisGlow = document.createElement('canvas'); irisGlow.width = irisGlow.height = 210;
+    const g = irisGlow.getContext('2d'); g.imageSmoothingQuality = 'high'; g.drawImage(small, 0, 0, 210, 210);
+  }
+  c.globalCompositeOperation = 'lighter'; c.globalAlpha = .4;
+  put(irisGlow, s, ix, iy, 0);
+  c.globalCompositeOperation = 'source-over'; c.globalAlpha = 1;
+  s = 3; cx = 991 + gx * .4; cy = 411 + gy * .4;      // the highlight sits on the glass, so it moves less
+  put(EYE.dot, s, cx - s * (COS * 16 - SIN * 9.5), cy - s * (SIN * 16 + COS * 9.5), 0);
+  put(EYE.shine, FACE.s, SHINE_AT[0], SHINE_AT[1], 0);
+  const lid = lidAt(ms);
+  if (lid) { const [lx, ly] = faceAt(...LIDS[lid]); put(EYE[lid], FACE.s, lx, ly, b); }
+  put(EYE.face, FACE.s, FACE.x, FACE.y, b);
+  put(EYE.hair, FACE.s, FACE.x, FACE.y, b);
+  grade(c);
+}
+// The menu's look, measured against the recording: the colours stay as drawn apart from a faint teal lift in the
+// shadows, under a strong vignette centred a little above the middle (flat through the eye, half bright at the edges).
+let vignette = null;
+function grade(c) {
+  c.setTransform(1, 0, 0, 1, 0, 0);
+  c.globalCompositeOperation = 'screen'; c.fillStyle = 'rgb(2,9,10)'; c.fillRect(0, 0, 640, 360);
+  if (!vignette) {
+    vignette = document.createElement('canvas'); vignette.width = 640; vignette.height = 360;
+    const v = vignette.getContext('2d');
+    v.fillStyle = '#fff'; v.fillRect(0, 0, 640, 360);
+    // an ellipse as wide as the screen and as tall: draw a circle and squash it
+    v.setTransform(1, 0, 0, 180 / 320, 0, 0);
+    const R = 1.4 * 320, g = v.createRadialGradient(320, 144 * 320 / 180, 0, 320, 144 * 320 / 180, R);
+    [[0, 255], [.3, 245], [.6, 225], [.75, 172], [.9, 128], [1.1, 112], [1.25, 76], [1.4, 14]]
+      .forEach(([r, l]) => g.addColorStop(r / 1.4, `rgb(${l},${l},${l})`));
+    v.fillStyle = g; v.fillRect(0, 0, 640, 640);
+  }
+  c.globalCompositeOperation = 'multiply'; c.drawImage(vignette, 0, 0);
+  c.globalCompositeOperation = 'source-over';
+}
+
+// ---- sound: the game's own clips if built (signalis/sfx-*.ogg, music.ogg), synthesised otherwise ----
+let ac = null;
+function audio() {
+  if (!soundOn) return null;
+  if (!ac) { try { ac = new (window.AudioContext || window.webkitAudioContext)(); } catch (e) { return null; } }
+  if (ac.state === 'suspended') ac.resume();
+  return ac;
+}
+const clips = {};
+function loadClip(name) {
+  const a = audio(); if (!a) return;
+  const r = new XMLHttpRequest();
+  r.responseType = 'arraybuffer';
+  r.onload = () => {
+    if ((r.status !== 200 && r.status !== 0) || !r.response || !r.response.byteLength) return;  // not built: synthesise
+    const p = a.decodeAudioData(r.response, (b) => { clips[name] = b; }, () => {});
+    if (p && p.catch) p.catch(() => {});
+  };
+  r.open('GET', `signalis/sfx-${name}.ogg`); r.send();
+}
+function clip(name, vol = .7) {
+  const a = audio(); if (!a || !clips[name]) return false;
+  const s = a.createBufferSource(), g = a.createGain();
+  s.buffer = clips[name]; g.gain.value = vol; s.connect(g).connect(a.destination); s.start();
+  return true;
+}
+function blip(freq, dur, type = 'square', vol = .04, slide = 0) {
+  const a = audio(); if (!a) return;
+  const o = a.createOscillator(), g = a.createGain(), t = a.currentTime;
+  o.type = type; o.frequency.setValueAtTime(freq, t);
+  if (slide) o.frequency.exponentialRampToValueAtTime(Math.max(30, freq + slide), t + dur);
+  g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(.0001, t + dur);
+  o.connect(g).connect(a.destination); o.start(t); o.stop(t + dur + .02);
+}
+const sfx = {
+  move() { clip('move') || blip(1800, .03, 'square', .025); },
+  page() { clip('page') || (blip(520, .05), setTimeout(() => blip(780, .05), 50)); },
+  ok() { clip('ok') || blip(980, .25, 'sawtooth', .04, -700); },
+  back() { clip('back') || blip(400, .08, 'triangle', .05); },
+  start() { clip('start') || blip(110, .9, 'sine', .06, 330); },
+};
+let music = null;
+function playMusic(on) {
+  if (!music) { music = new Audio('signalis/music.ogg'); music.loop = true; music.volume = .45; music.onerror = () => { music = null; }; }
+  if (!music) return;
+  if (on && soundOn) music.play().catch(() => {}); else music.pause();
+}
+
+
+// ---- apps ----
+function hash(s) { let h = 7; for (const c of s) h = (h * 31 + c.charCodeAt(0)) >>> 0; return h; }
+function paginate() {
+  const sys = apps.findIndex((a) => a.pkg === SETTINGS);
+  const first = sys >= 0 && sys < PAGE ? sys + 1 : Math.min(PAGE, apps.length);  // page 1 = pinned apps + System
+  pages = [[0, first]];
+  for (let i = first; i < apps.length; i += PAGE) pages.push([i, Math.min(apps.length, i + PAGE)]);
+}
+const pageOf = (i) => pages.findIndex(([a, b]) => i >= a && i < b);
+const labelOf = (app) => app.pkg === SETTINGS ? 'System' : app.label;
+const TABS = ['ITEMS', 'STORAGE', 'ARCHIVE', 'MEMORY', 'RADIO'];
+// one line of flavour text per app, picked by its package so it stays the same
+const LINES = ['Standard-issue terminal program. Handle with care.', 'Signal strength nominal. Transmission ready.',
+  'Recovered from storage. Origin unknown.', 'Authorised for operator use only.', 'Media archive. Contents intact.',
+  'Frequency locked. Awaiting input.', 'Data cartridge. Integrity verified.', 'Logged to the habitat database.'];
+const UNITS = ['LSTR', 'EULR', 'ARAR', 'MNHR', 'STAR', 'STCR', 'KNCR', 'ADLR', 'KLBR', 'FKLR'];
+
+function initials(app, cls) {
+  const d = document.createElement('div');
+  d.className = cls || 'initials';
+  d.textContent = labelOf(app).replace(/[^A-Za-z0-9 ]/g, '').split(/\s+/).map((w) => w[0]).join('').slice(0, 3).toUpperCase() || '??';
+  return d;
+}
+function picture(app, box) {
+  box.innerHTML = '';
+  if (app.banner) {
+    const img = new Image();
+    img.onerror = () => { box.innerHTML = ''; box.appendChild(initials(app)); };
+    img.src = app.banner; box.appendChild(img);
+  } else box.appendChild(initials(app));
+}
+
+function render() {
+  const p = pageOf(sel), [a, b] = pages[p];
+  // the pages as the receiver's switches (lit: the one shown; outlined orange: the others that hold apps)
+  const chips = $('chips'); chips.innerHTML = '';
+  for (let i = 0; i < Math.max(pages.length, 5); i++) {   // five switches fit above the transcription
+    const t = document.createElement('div');
+    t.textContent = i < pages.length ? (i === pages.length - 1 && i ? 'ALL' : TABS[i] || 'BOX ' + (i + 1)) : '----';
+    t.className = i === p ? 'on' : i < pages.length ? 'has' : '';
+    chips.appendChild(t);
+  }
+  clock();
+  const meter = $('meter');
+  meter.querySelector('.needle').style.left = (6 + (sel / Math.max(1, apps.length - 1)) * 262) + 'px';
+  meter.querySelector('.count').textContent = `${String(sel + 1).padStart(3, '0')} / ${String(apps.length).padStart(3, '0')}`;
+
+  const grid = $('grid'); grid.innerHTML = '';
+  for (let i = a; i < a + PAGE; i++) {
+    const s = document.createElement('div');
+    s.className = 'slot' + (i === sel ? ' on' : '') + (i >= b ? ' empty' : '');
+    if (i < b) {
+      s.innerHTML = '<div class="pic"></div><div class="lbl"></div>';
+      picture(apps[i], s.querySelector('.pic'));
+      s.querySelector('.lbl').textContent = labelOf(apps[i]).toUpperCase();
+    }
+    grid.appendChild(s);
+  }
+  $('page').textContent = `PAGE ${p + 1} / ${pages.length}`;
+
+  const app = apps[sel], h = hash(app.pkg);
+  picture(app, $('big'));
+  $('name').textContent = labelOf(app);
+  $('pkg').textContent = app.pkg === SETTINGS ? 'SYSTEM // TERMINAL SETTINGS' : app.pkg;
+  $('desc').textContent = app.pkg === SETTINGS ? 'Terminal configuration. Change with caution.' : LINES[h % LINES.length];
+  $('hdrTxt').textContent = 'NO. ' + String(sel + 1).padStart(3, '0');
+  $('hdrNo').textContent = 'PAGE ' + TABS[p % TABS.length];
+  $('unitName').textContent = UNITS[h % UNITS.length];
+}
+
+// ---- eye view: a bar of apps; the eye looks at the chosen one ----
+const SLOT = 480, VISIBLE = 4;  // each app is 440 wide plus a 40 gap; four fit across
+let barOff = 0;
+const eye = { x: 0, y: 0, tx: 0, ty: 0, darting: 0 };
+function renderEye() {
+  const track = $('track');
+  if (track.children.length !== apps.length) {
+    track.innerHTML = '';
+    apps.forEach((app) => {
+      const d = document.createElement('div');
+      d.className = 'app';
+      d.innerHTML = '<div class="lbl"></div><div class="tag"></div>';
+      d.querySelector('.lbl').textContent = '《 ' + labelOf(app) + ' 》';
+      d.querySelector('.tag').textContent = labelOf(app).toUpperCase().replace(/[^A-Z0-9 ]/g, '').slice(0, 12);
+      track.appendChild(d);
+    });
+  }
+  [...track.children].forEach((el, i) => el.classList.toggle('on', i === sel));
+  // scroll only when the choice nears an edge, so the eye has somewhere to look
+  if (sel > barOff + VISIBLE - 2) barOff = sel - (VISIBLE - 2);
+  if (sel < barOff + 1) barOff = sel - 1;
+  barOff = Math.max(0, Math.min(barOff, apps.length - VISIBLE));
+  track.style.transform = `translateX(${-barOff * SLOT}px)`;
+  const cx = 40 + (sel - barOff) * SLOT + 200;          // the chosen app's centre on screen
+  // in the drawing's own units (it is zoomed 1.56x): the iris travels up to 170 either way
+  eye.tx = (cx - 960) / 960 * 170;
+  eye.ty = 46 - Math.abs(cx - 960) / 960 * 20;          // looking down at the bar, a little higher at the sides
+  const app = apps[sel];
+  $('eyeInfo').innerHTML = `NO. ${String(sel + 1).padStart(3, '0')} / ${String(apps.length).padStart(3, '0')}   <b></b>`;
+  $('eyeInfo').querySelector('b').textContent = app.pkg === SETTINGS ? 'SYSTEM' : app.pkg;
+}
+function stepEye() {
+  const k = .14;
+  // eased: quick to start, gentle to settle
+  eye.x += (eye.tx + (eye.darting ? eye.dx : 0) - eye.x) * k;
+  eye.y += (eye.ty + (eye.darting ? eye.dy : 0) - eye.y) * k;
+  if (realEye) return;  // drawEye() reads eye.x / eye.y
+  $('iris').setAttribute('transform', `translate(${eye.x.toFixed(1)} ${eye.y.toFixed(1)})`);
+  // the highlight sits on the glass, so it moves far less than the iris
+  $('shine').setAttribute('transform', `translate(${(eye.x * .25).toFixed(1)} ${(eye.y * .2).toFixed(1)})`);
+}
+// a blink: the lid slides down over the eye and back up
+let blinkT = -1;
+function blink() { if (blinkT < 0) blinkT = 0; if (blinkAt < 0) blinkAt = performance.now(); }
+function stepLid() {
+  if (blinkT < 0) return;
+  blinkT += 1 / 11;                                     // about 180 ms at 60 fps
+  const shut = blinkT < .5 ? blinkT * 2 : Math.max(0, 2 - blinkT * 2);
+  $('lid').setAttribute('transform', `translate(0 ${(-320 + shut * 620).toFixed(1)})`);
+  if (blinkT >= 1) { blinkT = -1; $('lid').setAttribute('transform', 'translate(0 -320)'); }
+}
+// idle life. The game's eye holds its stare and blinks every 6-24 s; the drawn eye darts about and blinks more.
+let nextBlink = performance.now() + 6000 + Math.random() * 18000, idleTick = 0;
+setInterval(() => {
+  if (view !== 'eye' || onTitle) return;
+  if (realEye) {
+    const now = performance.now();
+    if (now > nextBlink) { blink(); nextBlink = now + 6000 + Math.random() * 18000; }
+    return;
+  }
+  if (++idleTick % 6) return;  // the drawn eye keeps its old 1.8 s pace
+  if (Math.random() < .55) {
+    eye.dx = (Math.random() - .5) * 36; eye.dy = (Math.random() - .5) * 18; eye.darting = 1;
+    setTimeout(() => { eye.darting = 0; }, 260 + Math.random() * 300);
+  }
+  if (Math.random() < .3) blink();
+}, 300);
+function showView() {
+  $('eyes').classList.toggle('hidden', view !== 'eye');
+  $('inv').classList.toggle('hidden', view !== 'grid');
+  if (view === 'eye') { renderEye(); eye.x = eye.tx; eye.y = eye.ty; stepEye(); } else render();
+}
+function redraw() { if (view === 'eye') renderEye(); else render(); }
+
+// ---- input ----
+function moveBar(d) {
+  const n = sel + d;
+  if (n < 0 || n >= apps.length) return;
+  sel = n; sfx.move(); renderEye();
+}
+function move(dx, dy) {
+  const p = pageOf(sel), [a, b] = pages[p], k = sel - a;
+  if (dx) {
+    const col = k % COLS + dx;
+    if (col < 0 || col >= COLS || sel + dx >= b) { flip(dx, k); return; }
+    sel += dx;
+  } else {
+    const n = sel + dy * COLS;
+    if (n < a || n >= b) {
+      if (dy > 0 && Math.floor((b - 1 - a) / COLS) > Math.floor(k / COLS)) sel = b - 1;  // short last row
+      else return;
+    } else sel = n;
+  }
+  sfx.move(); render();
+}
+function flip(d, k) {
+  if (pages.length < 2) return;
+  const p = pageOf(sel), np = (p + d + pages.length) % pages.length, [a, b] = pages[np];
+  const row = Math.floor(k / COLS) * COLS;
+  sel = Math.min(a + row + (d > 0 ? 0 : COLS - 1), b - 1);
+  sfx.page(); render();
+}
+function use() {
+  const app = apps[sel]; if (!app) return;
+  busy = true; sfx.ok(); playMusic(false);
+  $('crt').className = 'off';
+  setTimeout(() => {
+    if (window.Android) Android.launch(app.pkg);
+    else setTimeout(() => home(false), 700);  // browser preview: pretend we came back
+  }, 380);
+}
+// themes this TV has: each page theme sits next to this one as <name>.html; drop the menu rows for any that aren't
+document.querySelectorAll('#menu [data-probe]').forEach((el) => {
+  const r = new XMLHttpRequest();
+  const drop = () => el.remove();
+  r.onload = () => { if ((r.status !== 200 && r.status !== 0) || r.responseText.length < 100) drop(); };
+  r.onerror = drop;
+  try { r.open('GET', el.dataset.act + '.html'); r.send(); } catch (e) { drop(); }
+});
+function openMenu(open) {
+  menuOpen = open; menuSel = 0;
+  $('menu').classList.toggle('open', open); drawMenu(); sfx.back();
+}
+function drawMenu() {
+  const items = [...$('menu').querySelectorAll('div')];
+  items.forEach((el, i) => el.classList.toggle('sel', i === menuSel));
+  items.find((el) => el.dataset.act === 'sound').textContent = 'SOUND: ' + (soundOn ? 'ON' : 'OFF');
+  items.find((el) => el.dataset.act === 'view').textContent = 'VIEW: ' + (view === 'eye' ? 'EYE' : 'GRID');
+}
+function menuKey(key) {
+  const items = [...$('menu').querySelectorAll('div')];
+  if (key === 'ArrowUp' || key === 'ArrowDown') { menuSel = (menuSel + (key === 'ArrowDown' ? 1 : -1) + items.length) % items.length; drawMenu(); sfx.move(); }
+  else if (key === 'Escape') openMenu(false);
+  else if (key === 'Enter') {
+    const act = items[menuSel].dataset.act;
+    if (act === 'close') openMenu(false);
+    else if (act === 'title') { openMenu(false); showTitle(); }
+    else if (act === 'view') {
+      view = view === 'eye' ? 'grid' : 'eye';
+      try { localStorage.setItem('signalis.view', view); } catch (e) { /* not saved */ }
+      drawMenu(); showView(); sfx.page();
+    }
+    else if (act === 'sound') {
+      soundOn = !soundOn;
+      try { localStorage.setItem('signalis.sound', soundOn ? 'on' : 'off'); } catch (e) { /* not saved */ }
+      if (!soundOn) playMusic(false);
+      drawMenu(); sfx.back();
+    } else if (window.Android) Android.theme(act);
+  }
+}
+window.tvKey = function (key, down, repeat) {
+  if (!down) return;
+  if (onTitle) { if (!repeat && !busy) leaveTitle(); return; }
+  if (busy) return;
+  if (menuOpen) { menuKey(key); return; }
+  if (key === 'Enter') { if (!repeat) use(); return; }
+  if (key === 'Escape') { openMenu(true); return; }
+  if (view === 'eye') {
+    if (key === 'ArrowLeft') moveBar(-1);
+    else if (key === 'ArrowRight') moveBar(1);
+    return;
+  }
+  switch (key) {
+    case 'ArrowUp': move(0, -1); break;
+    case 'ArrowDown': move(0, 1); break;
+    case 'ArrowLeft': move(-1, 0); break;
+    case 'ArrowRight': move(1, 0); break;
+  }
+};
+addEventListener('keydown', (e) => {
+  if (window.Android) return;  // on the TV, keys arrive through tvKey
+  if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Enter', 'Escape'].includes(e.key)) {
+    e.preventDefault(); tvKey(e.key, true, e.repeat);
+  }
+});
+// Home.java calls this on returning home: toTop = Home pressed while already home -> title screen.
+window.home = function (toTop) {
+  if (toTop) { openMenu(false); showTitle(); return; }
+  $('crt').className = 'on';
+  setTimeout(() => { $('crt').className = ''; busy = false; }, 340);
+  playMusic(true);  // use() paused it when the app opened
+  redraw();
+};
+// the WebView can also be paused and resumed without home() (screensaver, the TV's own overlays)
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) playMusic(false);
+  else if (!busy || onTitle) playMusic(true);
+});
+
+// ---- title screen ----
+function showTitle() {
+  onTitle = true; busy = true;
+  $('inv').classList.add('hidden'); $('eyes').classList.add('hidden');
+  const t = $('title'); t.classList.remove('hidden', 'leave');
+  $('crt').className = 'on'; playMusic(true);
+  setTimeout(() => { $('crt').className = ''; busy = false; }, 600);
+}
+function leaveTitle() {
+  busy = true; sfx.start();
+  ['move', 'page', 'ok', 'back', 'start'].forEach((n) => { if (!clips[n]) loadClip(n); });
+  playMusic(true);  // a key press is what lets the browser start audio
+  $('title').classList.add('leave');
+  setTimeout(() => {
+    onTitle = false;
+    $('title').classList.add('hidden');
+    showView(); $('crt').className = 'on';
+    setTimeout(() => { $('crt').className = ''; busy = false; }, 340);
+  }, 520);
+}
+
+// ---- per-frame eye, clock ----
+let frame = 0;
+function tick(ms) {
+  ++frame;
+  if (view === 'eye' && !onTitle) {
+    stepEye(); stepLid();
+    // every other frame is plenty for a slow breath, and halves the work on the TV; never skip a blink frame
+    if (realEye && (frame % 2 === 0 || blinkAt >= 0)) drawEye(ms || performance.now());
+  }
+  requestAnimationFrame(tick);
+}
+function clock() {
+  const d = new Date();
+  if ($('clock')) $('clock').textContent = d.toTimeString().slice(0, 5);
+  $('eyeClock').textContent = d.toTimeString().slice(0, 5);
+  $('date').textContent = d.toLocaleDateString('en-GB', { day: '2-digit', month: '2-digit', year: 'numeric' }).replace(/\//g, '.');
+}
+setInterval(clock, 5000);
+
+// ---- start ----
+const PREVIEW = ['TV', 'Nuvio', 'Spotify', 'Google Play Store', '', 'YouTube', 'Netflix', 'Prime Video', 'Stremio',
+  'YouTube Music', 'Fibe TV', 'Just Player', 'Media Player', 'Paramount+', 'TSN', 'PS Remote Play'];
+const preview = () => PREVIEW.map((label) => label
+  ? { pkg: 'preview.' + label.toLowerCase().replace(/\W/g, ''), label, banner: '' }
+  : { pkg: SETTINGS, label: 'System', banner: '' });
+function start(list) {
+  apps = list && list.length ? list : [{ pkg: SETTINGS, label: 'System', banner: '' }];
+  paginate(); clock(); requestAnimationFrame(tick); showTitle();
+}
+// XMLHttpRequest, not fetch(): the TV loads this page from a file, where fetch() is not allowed.
+const req = new XMLHttpRequest();
+req.onload = () => { try { start(req.status === 200 || req.status === 0 ? JSON.parse(req.responseText) : preview()); } catch (e) { start(preview()); } };
+req.onerror = () => start(preview());
+req.open('GET', 'banners/apps.json'); req.send();
+</script>
+</body>
+</html>

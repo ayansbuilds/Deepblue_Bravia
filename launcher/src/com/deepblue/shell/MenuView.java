@@ -105,18 +105,23 @@ class MenuView extends View {
     private static float ease(float t) { float c1 = 1.70158f, c3 = c1 + 1; return 1 + c3 * (float) Math.pow(t - 1, 3) + c1 * (float) Math.pow(t - 1, 2); }
     private static float clamp01(float v) { return Math.max(0, Math.min(1, v)); }
     private static float sin(double v) { return (float) Math.sin(v); }
-    private int pageOf(int i) { return i / PAGE; }
+    /** Page 1 may be shorter (just the pinned apps); every later page holds PAGE items. */
+    private int firstPage = PAGE;
+    private int pageOf(int i) { return i < firstPage ? 0 : 1 + (i - firstPage) / PAGE; }
+    private int pageStart(int p) { return p == 0 ? 0 : firstPage + (p - 1) * PAGE; }
+    private int pageSize(int p) { return Math.min(p == 0 ? firstPage : PAGE, apps.size() - pageStart(p)); }
     private int pages() { return apps.isEmpty() ? 0 : pageOf(apps.size() - 1) + 1; }
     private float slotY(int i) { return H * .37f + i * H * .056f; }
     private float slotX(int idx) { return W * .49f + jit(idx, 1) * W * .025f; }
 
     // ---- state from the activity ----
-    void setApps(List<App> list) {
+    void setApps(List<App> list, int firstPageSize) {
         String keep = apps.isEmpty() ? null : apps.get(sel).pkg;
         apps = list;
+        firstPage = Math.max(1, Math.min(PAGE, firstPageSize));
         sel = 0;
         for (int i = 0; i < list.size(); i++) if (list.get(i).pkg.equals(keep)) sel = i;
-        pos = sel - pageOf(sel) * PAGE;
+        pos = sel - pageStart(pageOf(sel));
         invalidate();
     }
 
@@ -139,7 +144,7 @@ class MenuView extends View {
         lastMoveAt = now;
         int n = apps.size(), next = (sel + d + n) % n;
         boolean flip = pageOf(next) != pageOf(sel);
-        if (flip) { intro = .38f; pos = next - pageOf(next) * PAGE; }  // new page: splash it in
+        if (flip) { intro = .38f; pos = next - pageStart(pageOf(next)); }  // new page: splash it in
         if (flip || now - lastSoundAt >= SOUND_MS) { host.play(flip ? "page" : "move"); lastSoundAt = now; }
         sel = next;
         pop = 0;
@@ -152,10 +157,10 @@ class MenuView extends View {
         int pages = pages();
         if (busy() || pages < 2 || (repeat && now - lastMoveAt < PAGE_REPEAT_MS)) return;
         lastMoveAt = lastSoundAt = now;
-        int slot = sel - pageOf(sel) * PAGE, np = (pageOf(sel) + d + pages) % pages;
-        sel = np * PAGE + Math.min(slot, Math.min(PAGE, apps.size() - np * PAGE) - 1);
+        int slot = sel - pageStart(pageOf(sel)), np = (pageOf(sel) + d + pages) % pages;
+        sel = pageStart(np) + Math.min(slot, pageSize(np) - 1);
         intro = .38f;
-        pos = sel - np * PAGE;
+        pos = sel - pageStart(np);
         pop = 0;
         host.play("page");
         invalidate();
@@ -188,7 +193,7 @@ class MenuView extends View {
         float dt = last == 0 ? 0 : Math.min(.1f, (now - last) / 1000f);
         last = now;
         float t = (now % 3600000L) / 1000f;
-        if (!apps.isEmpty()) pos += (sel - pageOf(sel) * PAGE - pos) * Math.min(1, dt * 20);
+        if (!apps.isEmpty()) pos += (sel - pageStart(pageOf(sel)) - pos) * Math.min(1, dt * 20);
         pop = Math.min(1, pop + dt * 9);
         intro = Math.min(1, intro + dt / .9f);
         if (confirmT >= 0) {
@@ -451,7 +456,7 @@ class MenuView extends View {
 
     // ---- the menu ----
     private void drawMenuItems(Canvas c, float introE, float t) {
-        int first = pageOf(sel) * PAGE, count = Math.min(PAGE, apps.size() - first), s = sel - first, alpha = (int) (255 * introE);
+        int first = pageStart(pageOf(sel)), count = pageSize(pageOf(sel)), s = sel - first, alpha = (int) (255 * introE);
         c.save();
         c.translate(sin(t * .9f) * 4 - (1 - introE) * W * .25f, sin(t * 1.3f) * 3);  // idle sway + intro slide
         for (int i = count - 1; i >= 0; i--) {  // bottom first so higher items overlap lower ones
@@ -483,7 +488,7 @@ class MenuView extends View {
     }
 
     private void drawSelected(Canvas c, float introE, float t) {
-        int first = pageOf(sel) * PAGE, alpha = (int) (255 * introE);
+        int first = pageStart(pageOf(sel)), alpha = (int) (255 * introE);
         String label = apps.get(sel).label;
         float e = ease(pop), k1 = confirmT < 0 ? 0 : clamp01(confirmT / .12f);
         float size = H * .1f, w = measure(label, size);

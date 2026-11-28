@@ -1,0 +1,453 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Static Terminal</title>
+<!-- "Static": an original theme for DeepBlue. A night-shift relay terminal in a far facility: your apps are channels,
+     pages are bands, opening one is a transmission. CRT scanlines, film grain and radio static are drawn live;
+     every sound is synthesised with Web Audio. On the TV, Home.java feeds banners/apps.json, the remote (tvKey) and
+     Android.launch / Android.theme; in a browser, arrow keys + Enter drive it and Esc opens the menu. -->
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@500;700&family=VT323&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg: #090706; --panel: #120e0c; --bone: #ebe2d1; --dim: #8a8073; --faint: #3a332d;
+    --red: #d3352b; --red-deep: #6e140f; --teal: #76d8c6;
+    --mono: 'VT323', ui-monospace, Menlo, monospace; --head: 'Chakra Petch', 'Arial Narrow', sans-serif;
+  }
+  html, body { margin: 0; height: 100%; background: var(--bg); overflow: hidden; }
+  body { cursor: none; }
+  #stage { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; transform-origin: 0 0;
+    color: var(--bone); font-family: var(--head); background:
+      radial-gradient(ellipse at 70% 40%, #1c1411 0%, var(--bg) 60%); }
+  #crt { position: absolute; inset: 0; transform-origin: 50% 50%; }
+
+  /* top status strip */
+  #top { position: absolute; left: 96px; right: 96px; top: 56px; display: flex; align-items: baseline;
+    font-family: var(--mono); font-size: 34px; letter-spacing: 2px; color: var(--dim); }
+  #top .id { color: var(--bone); }
+  #top .link { margin-left: 40px; color: var(--teal); }
+  #top .link i { display: inline-block; width: 14px; height: 14px; background: var(--teal); margin-right: 10px;
+    animation: blink 1.6s steps(2) infinite; }
+  #top .clock { margin-left: auto; font-size: 64px; color: var(--bone); letter-spacing: 4px; }
+  #top .date { margin-left: 20px; }
+  .rule { position: absolute; left: 96px; right: 96px; height: 2px; background: var(--faint); }
+  .rule.r1 { top: 130px; } .rule.r2 { bottom: 120px; }
+
+  /* the tuning dial: one band (page) of channels */
+  #dial { position: absolute; left: 96px; top: 190px; width: 760px; height: 760px; }
+  #band { font-family: var(--mono); font-size: 34px; color: var(--dim); letter-spacing: 3px; }
+  #band b { color: var(--red); font-weight: normal; }
+  #scale { position: absolute; left: 0; top: 70px; width: 70px; bottom: 0;
+    background: repeating-linear-gradient(to bottom, var(--faint) 0 2px, transparent 2px 22px); }
+  #scale::after { content: ""; position: absolute; left: 34px; top: 0; bottom: 0; width: 2px; background: var(--faint); }
+  #needle { position: absolute; left: 0; width: 0; height: 0; border-top: 14px solid transparent;
+    border-bottom: 14px solid transparent; border-left: 26px solid var(--red); transition: top .18s cubic-bezier(.3,1.4,.5,1); }
+  #list { position: absolute; left: 96px; top: 70px; right: 0; margin: 0; padding: 0; list-style: none; }
+  #list li { position: relative; height: 84px; display: flex; align-items: center; padding-left: 22px;
+    transition: transform .18s ease-out, color .12s; }
+  #list li .ch { width: 120px; font-family: var(--mono); font-size: 32px; color: var(--dim); letter-spacing: 2px; }
+  #list li .nm { font-size: 46px; font-weight: 700; letter-spacing: 3px; text-transform: uppercase; white-space: nowrap;
+    overflow: hidden; text-overflow: ellipsis; max-width: 520px; color: #b9ae9c; }
+  #list li.sel { transform: translateX(18px); }
+  #list li.sel::before { content: ""; position: absolute; left: 0; top: 10px; bottom: 10px; right: 0;
+    background: var(--red); clip-path: polygon(0 0, 100% 0, 97% 100%, 0 100%); animation: jitter 2.4s infinite; }
+  #list li.sel .ch, #list li.sel .nm { position: relative; color: var(--bone); }
+  #list li.sel .ch { color: #ffd9d2; }
+
+  /* the monitor: the selected channel's picture, through the static */
+  #monitor { position: absolute; left: 980px; top: 210px; width: 840px; height: 472px; background: #050403;
+    overflow: hidden; }
+  #monitor .frame { position: absolute; inset: -14px; pointer-events: none;
+    background:
+      linear-gradient(var(--bone),var(--bone)) left top / 60px 3px no-repeat,
+      linear-gradient(var(--bone),var(--bone)) left top / 3px 60px no-repeat,
+      linear-gradient(var(--bone),var(--bone)) right top / 60px 3px no-repeat,
+      linear-gradient(var(--bone),var(--bone)) right top / 3px 60px no-repeat,
+      linear-gradient(var(--bone),var(--bone)) left bottom / 60px 3px no-repeat,
+      linear-gradient(var(--bone),var(--bone)) left bottom / 3px 60px no-repeat,
+      linear-gradient(var(--bone),var(--bone)) right bottom / 60px 3px no-repeat,
+      linear-gradient(var(--bone),var(--bone)) right bottom / 3px 60px no-repeat; }
+  #pic { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; }
+  #pic img { max-width: 78%; max-height: 78%; image-rendering: pixelated;
+    filter: contrast(1.15) saturate(.7) sepia(.18) brightness(.92); }
+  #pic .initials { font-size: 220px; font-weight: 700; color: var(--red); letter-spacing: 8px; }
+  #pic.tuning { animation: tune .22s steps(4); }
+  #snow { position: absolute; inset: 0; width: 100%; height: 100%; opacity: .16; mix-blend-mode: screen;
+    image-rendering: pixelated; transition: opacity .2s; }
+  #snow.burst { opacity: .85; transition: none; }
+  #monitor .tag { position: absolute; left: 18px; top: 12px; font-family: var(--mono); font-size: 28px; color: var(--red);
+    letter-spacing: 2px; }
+
+  /* readout under the monitor */
+  #readout { position: absolute; left: 980px; top: 712px; width: 840px; }
+  #title { font-size: 72px; font-weight: 700; letter-spacing: 4px; text-transform: uppercase; line-height: 1;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  #pkg { font-family: var(--mono); font-size: 30px; color: var(--dim); margin-top: 10px; letter-spacing: 1px; }
+  #meters { display: flex; align-items: flex-end; gap: 36px; margin-top: 26px; }
+  #bars { display: flex; gap: 7px; align-items: flex-end; height: 64px; }
+  #bars i { display: block; width: 14px; background: var(--faint); transition: background .15s; }
+  #bars i.on { background: var(--teal); }
+  #meters .lbl { font-family: var(--mono); font-size: 26px; color: var(--dim); letter-spacing: 2px; }
+  #scope { width: 520px; height: 80px; }
+
+  /* bottom hints */
+  #foot { position: absolute; left: 96px; right: 96px; bottom: 50px; display: flex; gap: 56px;
+    font-family: var(--mono); font-size: 32px; color: var(--dim); letter-spacing: 2px; }
+  #foot b { color: var(--bone); font-weight: normal; margin-right: 12px; }
+  #foot .right { margin-left: auto; }
+
+  /* boot text, menu */
+  #boot { position: absolute; inset: 0; background: var(--bg); padding: 120px 140px; font-family: var(--mono);
+    font-size: 40px; color: var(--teal); letter-spacing: 2px; white-space: pre; transition: opacity .3s; z-index: 5; }
+  #boot.gone { opacity: 0; pointer-events: none; }
+  #boot .ok { color: var(--bone); } #boot .warn { color: var(--red); }
+  #menu { position: absolute; left: 50%; top: 50%; width: 760px; transform: translate(-50%, -50%);
+    background: var(--panel); border: 3px solid var(--bone); padding: 40px 48px; z-index: 4; display: none; }
+  #menu.open { display: block; }
+  #menu h2 { margin: 0 0 24px; font-family: var(--mono); font-weight: normal; font-size: 40px; color: var(--red);
+    letter-spacing: 4px; }
+  #menu div { font-size: 44px; font-weight: 700; letter-spacing: 3px; padding: 10px 18px; color: #b9ae9c; }
+  #menu div.sel { background: var(--red); color: var(--bone); }
+  #menu small { display: block; margin-top: 22px; font-family: var(--mono); font-size: 28px; color: var(--dim); }
+
+  /* screen-wide CRT: scanlines, vignette, a slow roll bar, a little flicker */
+  #glass { position: absolute; inset: 0; pointer-events: none; z-index: 6;
+    background:
+      repeating-linear-gradient(to bottom, rgba(0,0,0,.28) 0 2px, transparent 2px 4px),
+      radial-gradient(ellipse at center, transparent 55%, rgba(0,0,0,.75) 100%);
+    animation: flicker 5s infinite; }
+  #roll { position: absolute; left: 0; right: 0; height: 220px; pointer-events: none; z-index: 6;
+    background: linear-gradient(to bottom, transparent, rgba(235,226,209,.035), transparent);
+    animation: roll 9s linear infinite; }
+  #grain { position: absolute; inset: 0; width: 100%; height: 100%; opacity: .07; pointer-events: none; z-index: 6;
+    image-rendering: pixelated; mix-blend-mode: screen; }
+
+  /* transmission: the picture collapses to a line, then a dot, as an app opens */
+  #crt.off { animation: off .42s ease-in forwards; }
+  #crt.on { animation: on .32s ease-out; }
+
+  @keyframes blink { 50% { opacity: 0; } }
+  @keyframes jitter { 0%, 92%, 100% { transform: translateX(0); } 94% { transform: translateX(-6px); } 96% { transform: translateX(4px); } }
+  @keyframes tune { 0% { transform: translateX(-30px) skewX(8deg); opacity: .2; } 50% { transform: translateX(22px); opacity: .6; } 100% { transform: none; opacity: 1; } }
+  @keyframes flicker { 0%, 100% { opacity: 1; } 48% { opacity: .96; } 50% { opacity: .9; } 52% { opacity: .97; } }
+  @keyframes roll { from { top: -220px; } to { top: 1080px; } }
+  @keyframes off { 0% { transform: scale(1, 1); filter: brightness(1); } 55% { transform: scale(1, .004); filter: brightness(3); }
+                   100% { transform: scale(0, .004); filter: brightness(4); opacity: 0; } }
+  @keyframes on { 0% { transform: scale(1, .004); filter: brightness(3); } 100% { transform: scale(1, 1); filter: brightness(1); } }
+</style>
+</head>
+<body>
+<div id="stage">
+  <div id="crt">
+    <div id="top"><span class="id">RELAY&nbsp;07 // HOME&nbsp;TERMINAL</span><span class="link"><i></i>CARRIER&nbsp;LOCKED</span>
+      <span class="clock" id="clock">--:--</span><span class="date" id="date"></span></div>
+    <div class="rule r1"></div>
+    <div id="dial">
+      <div id="band">BAND <b id="bandName">A</b> &nbsp;·&nbsp; <span id="bandPos">1/1</span></div>
+      <div id="scale"></div><div id="needle"></div>
+      <ul id="list"></ul>
+    </div>
+    <div id="monitor"><div id="pic"></div><canvas id="snow" width="210" height="118"></canvas>
+      <span class="tag" id="tag">CH 01</span><div class="frame"></div></div>
+    <div id="readout">
+      <div id="title"></div><div id="pkg"></div>
+      <div id="meters"><div><div id="bars"></div><div class="lbl">SIGNAL</div></div>
+        <div><canvas id="scope" width="520" height="80"></canvas><div class="lbl">CARRIER WAVE</div></div></div>
+    </div>
+    <div class="rule r2"></div>
+    <div id="foot"><span><b>▲▼</b>TUNE</span><span><b>◀▶</b>BAND</span><span><b>OK</b>TRANSMIT</span>
+      <span class="right"><b>BACK</b>MENU</span></div>
+  </div>
+  <div id="menu"><h2>// TERMINAL MENU</h2><div data-act="close">RESUME</div>
+    <div data-act="signalis" data-probe>THEME: SIGNALIS</div><div data-act="deck" data-probe>THEME: DUEL ACADEMY</div>
+    <div data-act="xenoblade" data-probe>THEME: XENOBLADE</div><div data-act="xenoblade2" data-probe>THEME: XENOBLADE 2</div>
+    <div data-act="persona">THEME: PERSONA</div>
+    <div data-act="sound">SOUND: ON</div><small>Static is an original theme for DeepBlue.</small></div>
+  <div id="boot"></div>
+  <canvas id="grain" width="240" height="135"></canvas><div id="roll"></div><div id="glass"></div>
+</div>
+<script>
+'use strict';
+const $ = (id) => document.getElementById(id);
+const PAGE = 8, SETTINGS = 'com.android.tv.settings';
+const BANDS = 'ABCDEFGHJK';
+let apps = [], pages = [], sel = 0, menuOpen = false, menuSel = 0, busy = true, soundOn = true;
+try { soundOn = localStorage.getItem('static.sound') !== 'off'; } catch (e) { /* storage may be unavailable */ }
+
+// ---- fit the 1920x1080 stage to whatever screen this is ----
+function fit() {
+  // Android's WebView reports innerWidth in device pixels; clientWidth is the CSS layout size everywhere
+  const w = document.documentElement.clientWidth || innerWidth, h = document.documentElement.clientHeight || innerHeight;
+  const s = Math.min(w / 1920, h / 1080);
+  const st = $('stage').style;
+  st.transform = `scale(${s})`;
+  st.left = (w - 1920 * s) / 2 + 'px';
+  st.top = (h - 1080 * s) / 2 + 'px';
+}
+addEventListener('resize', fit); fit();
+
+// ---- sound: all synthesised, nothing sampled ----
+let ac = null;
+function audio() {
+  if (!soundOn) return null;
+  if (!ac) { try { ac = new (window.AudioContext || window.webkitAudioContext)(); } catch (e) { return null; } }
+  if (ac.state === 'suspended') ac.resume();
+  return ac;
+}
+function blip(freq, dur, type = 'square', vol = .05, slide = 0) {
+  const a = audio(); if (!a) return;
+  const o = a.createOscillator(), g = a.createGain(), t = a.currentTime;
+  o.type = type; o.frequency.setValueAtTime(freq, t);
+  if (slide) o.frequency.exponentialRampToValueAtTime(Math.max(30, freq + slide), t + dur);
+  g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(.0001, t + dur);
+  o.connect(g).connect(a.destination); o.start(t); o.stop(t + dur + .02);
+}
+function hiss(dur, vol = .06, band = 2400) {
+  const a = audio(); if (!a) return;
+  const n = Math.floor(a.sampleRate * dur), buf = a.createBuffer(1, n, a.sampleRate), d = buf.getChannelData(0);
+  for (let i = 0; i < n; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / n);
+  const src = a.createBufferSource(), f = a.createBiquadFilter(), g = a.createGain();
+  f.type = 'bandpass'; f.frequency.value = band; f.Q.value = .8; g.gain.value = vol;
+  src.buffer = buf; src.connect(f).connect(g).connect(a.destination); src.start();
+}
+const sfx = {
+  move() { blip(1320, .035, 'square', .035); hiss(.05, .025, 3800); },
+  band() { blip(660, .05, 'square', .04); setTimeout(() => blip(990, .06, 'square', .04), 55); hiss(.16, .05); },
+  send() { blip(880, .38, 'sawtooth', .05, -760); hiss(.4, .07, 1200); },
+  menu() { blip(440, .07, 'triangle', .06); },
+  boot() { blip(220, .5, 'sine', .05, 440); },
+};
+
+// ---- static: pre-rendered snow frames, swapped every few frames (cheap on a TV) ----
+function snowFrames(w, h, count) {
+  const frames = [];
+  for (let k = 0; k < count; k++) {
+    const img = new ImageData(w, h), d = img.data;
+    for (let i = 0; i < d.length; i += 4) { const v = Math.random() * 255 | 0; d[i] = d[i + 1] = d[i + 2] = v; d[i + 3] = 255; }
+    frames.push(img);
+  }
+  return frames;
+}
+const snowCtx = $('snow').getContext('2d'), grainCtx = $('grain').getContext('2d');
+const snow = snowFrames(210, 118, 6), grain = snowFrames(240, 135, 6);
+
+// ---- apps ----
+function hash(s) { let h = 7; for (const c of s) h = (h * 31 + c.charCodeAt(0)) >>> 0; return h; }
+function paginate() {
+  const sys = apps.findIndex((a) => a.pkg === SETTINGS);
+  const first = sys >= 0 && sys < PAGE ? sys + 1 : Math.min(PAGE, apps.length);  // page 1 = pinned apps + System
+  pages = [[0, first]];
+  for (let i = first; i < apps.length; i += PAGE) pages.push([i, Math.min(apps.length, i + PAGE)]);
+}
+const pageOf = (i) => pages.findIndex(([a, b]) => i >= a && i < b);
+
+function render(tuned) {
+  const p = pageOf(sel), [a, b] = pages[p];
+  $('bandName').textContent = BANDS[p] || String(p + 1);
+  $('bandPos').textContent = `${p + 1}/${pages.length}`;
+  const list = $('list');
+  list.innerHTML = '';
+  for (let i = a; i < b; i++) {
+    const li = document.createElement('li');
+    if (i === sel) li.className = 'sel';
+    li.innerHTML = `<span class="ch">CH&nbsp;${String(i + 1).padStart(2, '0')}</span><span class="nm"></span>`;
+    li.querySelector('.nm').textContent = apps[i].pkg === SETTINGS ? 'System' : apps[i].label;
+    list.appendChild(li);
+  }
+  $('needle').style.top = (70 + (sel - a) * 84 + 28) + 'px';
+  show(apps[sel], tuned);
+}
+
+function show(app, tuned) {
+  const pic = $('pic');
+  pic.innerHTML = '';
+  if (app.banner) {
+    const img = new Image();
+    img.src = app.banner;
+    img.onerror = () => { pic.innerHTML = ''; pic.appendChild(initials(app)); };
+    pic.appendChild(img);
+  } else pic.appendChild(initials(app));
+  $('title').textContent = app.pkg === SETTINGS ? 'System' : app.label;
+  $('pkg').textContent = app.pkg === SETTINGS ? 'TERMINAL SETTINGS' : app.pkg;
+  $('tag').textContent = 'CH ' + String(sel + 1).padStart(2, '0');
+  const strength = 4 + hash(app.pkg) % 7;  // a steady, per-channel reading
+  [...$('bars').children].forEach((bar, i) => bar.classList.toggle('on', i < strength));
+  if (tuned) {
+    pic.classList.remove('tuning'); void pic.offsetWidth; pic.classList.add('tuning');
+    const s = $('snow'); s.classList.add('burst'); setTimeout(() => s.classList.remove('burst'), 140);
+  }
+}
+function initials(app) {
+  const d = document.createElement('div');
+  d.className = 'initials';
+  d.textContent = (app.pkg === SETTINGS ? 'SYS' : app.label).replace(/[^A-Za-z0-9 ]/g, '').split(/\s+/)
+    .map((w) => w[0]).join('').slice(0, 3).toUpperCase() || '??';
+  return d;
+}
+
+// ---- input ----
+function move(d) {
+  const p = pageOf(sel), [a, b] = pages[p];
+  const n = sel + d;
+  if (n < a || n >= b) { flip(d); return; }  // past the end of a band: next band
+  sel = n; sfx.move(); render(true);
+}
+function flip(d) {
+  if (pages.length < 2) { sel = d > 0 ? pages[0][0] : pages[0][1] - 1; sfx.move(); render(true); return; }
+  const p = pageOf(sel), slot = sel - pages[p][0];
+  const np = (p + (d > 0 ? 1 : -1) + pages.length) % pages.length, [a, b] = pages[np];
+  sel = Math.abs(d) === 1 && d > 0 ? a : Math.abs(d) === 1 ? b - 1 : Math.min(a + slot, b - 1);
+  sfx.band(); render(true);
+}
+function transmit() {
+  const app = apps[sel];
+  if (!app) return;
+  busy = true; sfx.send();
+  $('crt').classList.remove('on'); $('crt').classList.add('off');
+  setTimeout(() => {
+    if (window.Android) Android.launch(app.pkg);
+    else setTimeout(() => home(false), 700);  // browser preview: pretend we came back
+  }, 380);
+}
+// themes this TV has: each page theme sits next to this one as <name>.html; drop the menu rows for any that aren't
+document.querySelectorAll('#menu [data-probe]').forEach((el) => {
+  const r = new XMLHttpRequest();  // XMLHttpRequest, not fetch(): the TV loads these pages from files
+  const drop = () => el.remove();
+  r.onload = () => { if ((r.status !== 200 && r.status !== 0) || r.responseText.length < 100) drop(); };
+  r.onerror = drop;
+  try { r.open('GET', el.dataset.act + '.html'); r.send(); } catch (e) { drop(); }
+});
+function openMenu(open) {
+  menuOpen = open; menuSel = 0;
+  $('menu').classList.toggle('open', open);
+  drawMenu(); sfx.menu();
+}
+function drawMenu() {
+  const items = [...$('menu').querySelectorAll('div')];
+  items.forEach((el, i) => el.classList.toggle('sel', i === menuSel));
+  items.find((el) => el.dataset.act === 'sound').textContent = 'SOUND: ' + (soundOn ? 'ON' : 'OFF');
+}
+function menuKey(key) {
+  const items = [...$('menu').querySelectorAll('div')];
+  if (key === 'ArrowUp' || key === 'ArrowDown') { menuSel = (menuSel + (key === 'ArrowDown' ? 1 : -1) + items.length) % items.length; drawMenu(); sfx.move(); }
+  else if (key === 'Escape') openMenu(false);
+  else if (key === 'Enter') {
+    const act = items[menuSel].dataset.act;
+    if (act === 'close') openMenu(false);
+    else if (act === 'sound') {
+      soundOn = !soundOn;
+      try { localStorage.setItem('static.sound', soundOn ? 'on' : 'off'); } catch (e) { /* not saved */ }
+      drawMenu(); sfx.menu();
+    } else if (window.Android) Android.theme(act);
+  }
+}
+// The TV calls this for each remote key; the browser preview maps the keyboard onto it.
+window.tvKey = function (key, down, repeat) {
+  if (!down) return;
+  if (!$('boot').classList.contains('gone')) { finishBoot(); return; }
+  if (busy) return;
+  if (menuOpen) { menuKey(key); return; }
+  switch (key) {
+    case 'ArrowUp': move(-1); break;
+    case 'ArrowDown': move(1); break;
+    case 'ArrowLeft': flip(-2); break;
+    case 'ArrowRight': flip(2); break;
+    case 'Enter': if (!repeat) transmit(); break;
+    case 'Escape': openMenu(true); break;
+  }
+};
+addEventListener('keydown', (e) => {
+  if (window.Android) return;  // on the TV, keys arrive through tvKey
+  if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Enter', 'Escape'].includes(e.key)) {
+    e.preventDefault(); tvKey(e.key, true, e.repeat);
+  }
+});
+// Home.java calls this when the TV comes back home: toTop = Home pressed while already home.
+window.home = function (toTop) {
+  if (toTop) { sel = 0; openMenu(false); boot(); return; }
+  $('crt').classList.remove('off'); $('crt').classList.add('on');
+  setTimeout(() => { $('crt').classList.remove('on'); busy = false; }, 340);
+  render(false);
+};
+
+// ---- boot: a few status lines, then the dial (any key skips) ----
+let bootTimer = null;
+function boot() {
+  const lines = [
+    ['RELAY 07 HOME TERMINAL  rev 3.1', ''],
+    ['POWER BUS ................ ', 'ok', 'NOMINAL'],
+    ['CARRIER SEARCH ........... ', 'ok', 'LOCKED'],
+    ['CHANNEL TABLE ............ ', 'ok', `${apps.length} ENTRIES`],
+    ['NIGHT CYCLE .............. ', 'warn', 'ACTIVE'],
+  ];
+  const el = $('boot');
+  el.classList.remove('gone'); el.innerHTML = ''; busy = true; sfx.boot();
+  let i = 0;
+  clearInterval(bootTimer);
+  bootTimer = setInterval(() => {
+    if (i >= lines.length) { clearInterval(bootTimer); setTimeout(finishBoot, 260); return; }
+    const [txt, cls, val] = lines[i++];
+    el.innerHTML += txt + (val ? `<span class="${cls}">${val}</span>` : '') + '\n';
+    sfx.move();
+  }, 150);
+}
+function finishBoot() {
+  clearInterval(bootTimer);
+  $('boot').classList.add('gone');
+  $('crt').classList.add('on');
+  setTimeout(() => { $('crt').classList.remove('on'); busy = false; }, 340);
+  render(true);
+}
+
+// ---- per-frame: clock, carrier wave, snow, grain ----
+const scope = $('scope').getContext('2d');
+let frame = 0;
+function tick(t) {
+  frame++;
+  if (frame % 3 === 0) {
+    snowCtx.putImageData(snow[(frame / 3) % snow.length | 0], 0, 0);
+    grainCtx.putImageData(grain[((frame / 3) + 3) % grain.length | 0], 0, 0);
+  }
+  const app = apps[sel];
+  const k = app ? 1 + hash(app.pkg) % 5 : 2;
+  scope.clearRect(0, 0, 520, 80);
+  scope.strokeStyle = '#3a332d'; scope.lineWidth = 2;
+  scope.beginPath(); scope.moveTo(0, 40); scope.lineTo(520, 40); scope.stroke();
+  scope.strokeStyle = '#76d8c6'; scope.beginPath();
+  for (let x = 0; x <= 520; x += 4) {
+    const y = 40 + Math.sin(x / (14 + k * 3) + t / 260) * 22 * Math.sin(x / 90 + t / 900)
+      + (Math.random() - .5) * 5;
+    x ? scope.lineTo(x, y) : scope.moveTo(x, y);
+  }
+  scope.stroke();
+  requestAnimationFrame(tick);
+}
+function clock() {
+  const d = new Date();
+  $('clock').textContent = d.toTimeString().slice(0, 5);
+  $('date').textContent = d.toLocaleDateString('en-GB', { weekday: 'short', day: '2-digit', month: '2-digit' })
+    .toUpperCase().replace(',', '');
+}
+setInterval(clock, 5000); clock();
+
+// ---- start ----
+for (let i = 0; i < 10; i++) { const bar = document.createElement('i'); bar.style.height = (14 + i * 5) + 'px'; $('bars').appendChild(bar); }
+const PREVIEW = ['TV', 'Nuvio', 'Spotify', 'Google Play Store', '', 'YouTube', 'Netflix', 'Prime Video', 'Stremio',
+  'YouTube Music', 'Fibe TV', 'Just Player', 'Media Player', 'Paramount+', 'TSN', 'PS Remote Play'];
+// XMLHttpRequest, not fetch(): the TV loads this page from a file, where fetch() is not allowed.
+function start(list) {
+  apps = list && list.length ? list : [{ pkg: SETTINGS, label: 'System', banner: '' }];
+  paginate(); boot(); requestAnimationFrame(tick);
+}
+const preview = () => PREVIEW.map((label) => label
+  ? { pkg: 'preview.' + label.toLowerCase().replace(/\W/g, ''), label, banner: '' }
+  : { pkg: SETTINGS, label: 'System', banner: '' });
+const req = new XMLHttpRequest();
+req.onload = () => { try { start(req.status === 200 || req.status === 0 ? JSON.parse(req.responseText) : preview()); } catch (e) { start(preview()); } };
+req.onerror = () => start(preview());
+req.open('GET', 'banners/apps.json'); req.send();
+</script>
+</body>
+</html>

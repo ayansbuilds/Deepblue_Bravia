@@ -1,0 +1,605 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Xenoblade Home</title>
+<!-- Xenoblade theme for DeepBlue. The game's title movie, then its title screen over the Monado in the grass of Gaur
+     Plain at sunset (Aqryllic's Blender remake of Xenoblade Chronicles' title screen, a seamless 10-minute loop), with
+     the apps along the bottom as the pause menu's pills, an optional item-menu grid, and the game's font and sounds.
+     None of the art, font, sound or video is in this repository: xenoblade/make_assets.py builds it from your own copy
+     of Xenoblade Chronicles: Definitive Edition and the wallpaper (private use only). Without them the page still
+     works, with plain shapes, a system font and synthesised sounds.
+     On the TV, Home.java feeds banners/apps.json, the remote (tvKey) and Android.launch / Android.theme;
+     in a browser, arrow keys + Enter drive it and Esc is Back. -->
+<style>
+:root { --cream: #efe9da; --ink: #f4f1ea; --dark: #2b2721; --brown: #4a453d; --edge: #d8cfbd; --rust: #8a4024;
+  --teal: #3f7f86; --green: #9bbb2e; --green-deep: #5d7a12; --paper: #e6dfcf; }
+* { box-sizing: border-box; margin: 0; padding: 0; }
+html, body { width: 100%; height: 100%; overflow: hidden; background: #000; color: var(--ink); }
+body { font-family: 'Segoe UI', Roboto, Arial, sans-serif; }
+/* the scene sits outside the scaled stage, so the TV's decoder draws it straight to the screen */
+#scene { position: fixed; inset: 0; width: 100%; height: 100%; object-fit: cover; background: #000; }
+#fallbackSky { position: fixed; inset: 0; display: none;
+  background: linear-gradient(#0d1424 0%, #24375a 38%, #7d6a7a 58%, #e2683a 72%, #ff8a3d 76%, #10140f 77%, #070906 100%); }
+body.noscene #fallbackSky { display: block; }
+#stage { position: absolute; width: 1920px; height: 1080px; transform-origin: 0 0; overflow: hidden; }
+.layer { position: absolute; inset: 0; }
+.hidden { display: none !important; }
+.txt canvas { display: block; }
+
+/* ---------- title movie and title screen ---------- */
+#black { position: absolute; inset: 0; background: #000; transition: opacity 1.4s ease; z-index: 6; }
+#black.clear { opacity: 0; pointer-events: none; }
+#movie { position: absolute; inset: 0; width: 1920px; height: 1080px; z-index: 7; background: #000;
+  transition: opacity .6s; }
+#movie.gone { opacity: 0; pointer-events: none; }
+#title { transition: opacity .7s ease; }
+#title.leave { opacity: 0; }
+/* the logo as the game sets it: centred in the upper half, its glow breathing behind it */
+#logoGlow, #logo { position: absolute; left: 464px; top: 70px; width: 992px; height: 504px; }
+#logoGlow { animation: glow 5s ease-in-out infinite; mix-blend-mode: screen; }
+@keyframes glow { 0%, 100% { opacity: .35; } 50% { opacity: .85; } }
+#logo { animation: rise 1.6s ease-out both; }
+@keyframes rise { from { opacity: 0; transform: scale(1.04); } to { opacity: 1; transform: none; } }
+#logoText { position: absolute; left: 0; right: 0; top: 230px; text-align: center; font: 600 120px/1 Georgia, serif;
+  letter-spacing: 4px; color: #e9e9ee; text-shadow: 0 0 30px rgba(140, 200, 255, .6); }
+#pressWrap { position: absolute; left: 0; right: 0; top: 860px; height: 96px; }
+#pressFlare { position: absolute; left: 672px; top: 0; width: 576px; height: 96px; mix-blend-mode: screen; opacity: .8; }
+#press { position: absolute; left: 740px; top: 36px; width: 440px; height: 24px; }
+#pressTxt { position: absolute; left: 0; right: 0; top: 30px; display: flex; justify-content: center; }
+#pressWrap { animation: pulse 2.4s ease-in-out infinite; }
+@keyframes pulse { 0%, 100% { opacity: 1; } 50% { opacity: .25; } }
+#copy { position: absolute; right: 48px; bottom: 30px; width: 448px; height: 16px; opacity: .85; }
+
+/* ---------- scene view: the apps as the pause menu's pills along the bottom ---------- */
+#shadeB { position: absolute; left: 0; right: 0; bottom: 0; height: 360px; pointer-events: none;
+  background: linear-gradient(rgba(0,0,0,0), rgba(0,0,0,.35) 45%, rgba(0,0,0,.62)); }
+#clock { position: absolute; right: 64px; top: 44px; }
+#appName { position: absolute; left: 96px; top: 812px; }
+#appSub { position: absolute; left: 100px; top: 772px; opacity: .8; }
+#bar { position: absolute; left: 0; right: 0; top: 888px; height: 70px; overflow: hidden; }
+#track { position: absolute; left: 96px; top: 6px; display: flex; gap: 22px; transition: transform .25s ease-out; }
+.pill { position: relative; flex: none; width: 360px; height: 48px; border-radius: 24px;
+  background: rgba(58, 53, 46, .92) center / 100% 100% no-repeat; box-shadow: 0 2px 6px rgba(0,0,0,.45);
+  display: flex; align-items: center; justify-content: center; padding: 0 46px; }
+.art .pill { background-color: transparent; background-image: url(xenoblade/bar-off.png); box-shadow: none; }
+.pill.on { background-color: var(--green); }
+.art .pill.on { background-image: url(xenoblade/bar-on.png); }
+.pill .txt { overflow: hidden; }
+#hints { position: absolute; right: 72px; top: 990px; display: flex; gap: 40px; align-items: center; }
+.hint { display: flex; align-items: center; gap: 12px; }
+.btn { width: 45px; height: 48px; flex: none; background: center / 100% 100% no-repeat; }
+.noart .btn { background: #e8e8e8; color: #222; font: 700 22px/40px sans-serif; text-align: center; }
+
+/* ---------- grid view: the item menu, a parchment panel of slots over the dimmed scene ---------- */
+#grid { background: rgba(8, 10, 14, .45); }
+#gPanel { position: absolute; left: 96px; top: 110px; width: 1110px; height: 820px; border-radius: 14px;
+  background: rgba(46, 42, 36, .94); border: 3px solid var(--edge); box-shadow: 0 10px 40px rgba(0,0,0,.6); }
+#tabs { position: absolute; left: 24px; top: -3px; display: flex; gap: 6px; }
+.tab { height: 54px; min-width: 150px; padding: 0 22px; border-radius: 0 0 10px 10px; background: var(--teal);
+  display: flex; align-items: center; justify-content: center; border: 3px solid var(--edge); border-top: 0; }
+.tab.on { background: var(--rust); }
+#slots { position: absolute; left: 38px; top: 92px; display: grid; grid-template-columns: repeat(4, 240px);
+  grid-auto-rows: 210px; gap: 22px 22px; }
+.slot { position: relative; border-radius: 10px; background: var(--brown); border: 3px solid #6d665a; overflow: hidden; }
+.slot .pic { position: absolute; left: 8px; right: 8px; top: 8px; height: 136px; border-radius: 6px; overflow: hidden;
+  background: #1d1b18; display: flex; align-items: center; justify-content: center; filter: saturate(.55) brightness(.75); }
+.slot .pic img { width: 100%; height: 100%; object-fit: cover; }
+.slot .lbl { position: absolute; left: 8px; right: 8px; bottom: 8px; height: 46px; border-radius: 23px;
+  background: var(--paper); display: flex; align-items: center; justify-content: center; overflow: hidden; padding: 0 12px; }
+.slot.on { border-color: var(--green); box-shadow: 0 0 0 3px rgba(155, 187, 46, .45), 0 0 26px rgba(155, 187, 46, .55); }
+.slot.on .pic { filter: none; }
+.slot.on .lbl { background: var(--green); }
+.art .slot.on .lbl { background: url(xenoblade/bar-on.png) center / 100% 100%; }
+.slot.empty { background: rgba(74, 69, 61, .35); border-style: dashed; }
+.initials { font: 700 52px/1 sans-serif; color: #b8b0a0; letter-spacing: 2px; }
+#gPage { position: absolute; right: 30px; bottom: 18px; }
+#detail { position: absolute; left: 1236px; top: 110px; width: 588px; height: 820px; border-radius: 14px; overflow: hidden;
+  background: var(--paper) center / cover; border: 3px solid var(--edge); box-shadow: 0 10px 40px rgba(0,0,0,.6); }
+.art #detail { background-image: url(xenoblade/parchment.png); }
+#detail .head { position: absolute; left: 0; right: 0; top: 0; height: 58px; background: var(--rust);
+  display: flex; align-items: center; padding-left: 28px; }
+#big { position: absolute; left: 34px; right: 34px; top: 90px; height: 296px; border-radius: 10px; overflow: hidden;
+  background: #2c2822; border: 3px solid var(--brown); display: flex; align-items: center; justify-content: center; }
+#big img { width: 100%; height: 100%; object-fit: cover; }
+#dName { position: absolute; left: 34px; top: 410px; }
+#dPkg { position: absolute; left: 36px; top: 470px; }
+#dLine { position: absolute; left: 36px; top: 530px; right: 30px; }
+#orn { position: absolute; left: 50px; bottom: 10px; width: 488px; height: 208px; opacity: .55; }
+
+/* ---------- menu (Back): the pause menu ---------- */
+#menu { position: absolute; inset: 0; background: rgba(5, 7, 10, .55); z-index: 8; display: none; }
+#menu.open { display: block; }
+#menuHead { position: absolute; left: 1350px; top: 210px; }
+#menuList { position: absolute; left: 1330px; top: 280px; display: flex; flex-direction: column; gap: 14px; }
+#menuList > div { width: 450px; height: 60px; border-radius: 30px; padding: 0 64px; display: flex; align-items: center;
+  background: rgba(58, 53, 46, .95) center / 100% 100% no-repeat; position: relative; }
+.art #menuList > div { background-color: transparent; background-image: url(xenoblade/bar-off.png); }
+#menuList > div.sel { background-color: var(--green); }
+.art #menuList > div.sel { background-image: url(xenoblade/bar-on.png); }
+#menuNote { position: absolute; left: 1334px; top: 1000px; width: 560px; }
+body.menu #hints { visibility: hidden; }
+
+#fade { position: absolute; inset: 0; z-index: 10; background: #000; opacity: 0; pointer-events: none; transition: opacity .35s; }
+#fade.on { opacity: 1; }
+</style>
+</head>
+<body>
+<div id="fallbackSky"></div>
+<video id="scene" muted loop playsinline preload="auto">
+  <!-- no codecs hint: the TV's WebView says no to "hvc1" yet decodes HEVC in hardware; a browser that can't play it
+       falls through to the H.264 copy -->
+  <source src="xenoblade/scene.mp4" type="video/mp4">
+  <source src="xenoblade/scene-720.mp4" type="video/mp4">
+</video>
+<div id="stage">
+  <div id="title" class="layer">
+    <img id="logoGlow" src="xenoblade/logo-glow.png" alt="">
+    <img id="logo" src="xenoblade/logo.png" alt="">
+    <div id="logoText" class="hidden">XENOBLADE</div>
+    <div id="pressWrap"><img id="pressFlare" src="xenoblade/flare-blue.png" alt=""><img id="press" src="xenoblade/press.png" alt="">
+      <div id="pressTxt" class="txt hidden"></div></div>
+    <img id="copy" src="xenoblade/copy.png" alt="">
+  </div>
+
+  <div id="view" class="layer hidden">
+    <div id="shadeB"></div>
+    <div id="clock" class="txt"></div>
+    <div id="appSub" class="txt"></div>
+    <div id="appName" class="txt"></div>
+    <div id="bar"><div id="track"></div></div>
+  </div>
+
+  <div id="grid" class="layer hidden">
+    <section id="gPanel"><div id="tabs"></div><div id="slots"></div><div id="gPage" class="txt"></div></section>
+    <section id="detail"><div class="head txt" id="dHead"></div><div id="big"></div>
+      <div id="dName" class="txt"></div><div id="dPkg" class="txt"></div><div id="dLine" class="txt"></div>
+      <img id="orn" src="xenoblade/ornament.png" alt=""></section>
+  </div>
+
+  <div id="hints" class="hidden"><span class="hint"><i class="btn" data-b="a"></i><span class="txt" data-t="OK"></span></span>
+    <span class="hint"><i class="btn" data-b="b"></i><span class="txt" data-t="Menu"></span></span>
+    <span class="hint"><i class="btn" data-b="lr"></i><span class="txt" data-t="Select"></span></span></div>
+
+  <div id="menu"><div id="menuHead" class="txt"></div><div id="menuList">
+    <div data-act="close">Resume</div><div data-act="title">Title Screen</div><div data-act="view">View: Scene</div>
+    <div data-act="sound">Sound: On</div><div data-act="signalis" data-probe>Theme: Signalis</div>
+    <div data-act="static" data-probe>Theme: Static</div><div data-act="deck" data-probe>Theme: Duel Academy</div>
+    <div data-act="xenoblade2" data-probe>Theme: Xenoblade 2</div>
+    <div data-act="persona">Theme: Persona</div></div>
+    <div id="menuNote" class="txt"></div></div>
+
+  <div id="black"></div>
+  <video id="movie" class="gone" playsinline preload="auto" src="xenoblade/title.webm"></video>
+  <div id="fade"></div>
+</div>
+<script>
+'use strict';
+const $ = (id) => document.getElementById(id);
+const COLS = 4, PAGE = 12, SETTINGS = 'com.android.tv.settings';
+let apps = [], pages = [], sel = 0, menuOpen = false, menuSel = 0, busy = true, onTitle = true, soundOn = true;
+let view = 'scene', firstTitle = true;   // 'scene': pills over the scene; 'grid': the item menu
+try {
+  soundOn = localStorage.getItem('xenoblade.sound') !== 'off';
+  view = localStorage.getItem('xenoblade.view') === 'grid' ? 'grid' : 'scene';
+} catch (e) { /* storage may be unavailable */ }
+
+// ---- fit the 1920x1080 stage to the screen ----
+function fit() {
+  const w = document.documentElement.clientWidth || innerWidth, h = document.documentElement.clientHeight || innerHeight;
+  const s = Math.min(w / 1920, h / 1080), st = $('stage').style;
+  st.transform = `scale(${s})`; st.left = (w - 1920 * s) / 2 + 'px'; st.top = (h - 1080 * s) / 2 + 'px';
+}
+addEventListener('resize', fit); fit();
+
+// ---- art: built by make_assets.py; without it, plain shapes ----
+document.body.classList.add('art');
+$('logo').addEventListener('error', () => {
+  document.body.classList.remove('art'); document.body.classList.add('noart');
+  $('logoText').classList.remove('hidden'); $('pressTxt').classList.remove('hidden');
+});
+document.querySelectorAll('#stage img').forEach((im) => im.addEventListener('error', () => im.classList.add('hidden')));
+const scene = $('scene');
+scene.addEventListener('error', () => document.body.classList.add('noscene'), true);   // both sources failed
+scene.querySelectorAll('source')[1].addEventListener('error', () => document.body.classList.add('noscene'));
+
+// ---- the game's menu font (font.png + font.json): a white glyph atlas, coloured per use ----
+let FONT = null, FIMG = null;
+(() => {
+  const r = new XMLHttpRequest();
+  r.onload = () => {
+    try { const f = JSON.parse(r.responseText); const im = new Image(); im.onload = () => { FONT = f; FIMG = im; relabel(); }; im.src = 'xenoblade/font.png'; }
+    catch (e) { /* no font: system font */ }
+  };
+  r.open('GET', 'xenoblade/font.json'); r.send();
+})();
+function glyph(ch) { return FONT.glyphs[ch.codePointAt(0)] || FONT.glyphs[63]; }
+// advance in atlas units: glyphs are set ink to ink with a small gap; the space is ~0.3 em
+const GAP = .075;
+function adv(ch) { const g = glyph(ch); return ch === ' ' || g[2] <= g[1] ? FONT.size * .3 : g[2] - g[1] + FONT.size * GAP; }
+function textWidth(s, px) { let w = 0; for (const ch of s) w += adv(ch); return w * px / FONT.size; }
+// draw s at px (the em) in color, with the soft dark shadow the game puts under text on the field
+function textCanvas(s, px, color, shadow, max) {
+  const k = px / FONT.size;
+  if (max && textWidth(s, px) > max) { while (s.length > 1 && textWidth(s + '…', px) > max) s = s.slice(0, -1); s = s.trimEnd() + '…'; }
+  const pad = Math.ceil(6 * k) + 2, W = Math.ceil(textWidth(s, px)) + pad * 2, H = Math.ceil(FONT.cell[1] * k) + pad;
+  const g = document.createElement('canvas'); g.width = W; g.height = H;
+  const x = g.getContext('2d'); let pen = pad;
+  for (const ch of s) {
+    const q = glyph(ch), a = adv(ch) * k, sx = (q[0] % FONT.cols) * FONT.cell[0], sy = Math.floor(q[0] / FONT.cols) * FONT.cell[1];
+    x.drawImage(FIMG, sx, sy, FONT.cell[0], FONT.cell[1], pen + (FONT.size * GAP / 2 - q[1]) * k, 0, FONT.cell[0] * k, FONT.cell[1] * k);
+    pen += a;
+  }
+  x.globalCompositeOperation = 'source-in'; x.fillStyle = color; x.fillRect(0, 0, W, H);
+  if (!shadow) { g.style.margin = `${-pad / 2}px ${-pad}px`; return g; }
+  const c = document.createElement('canvas'); c.width = W + 4; c.height = H + 4;
+  const y = c.getContext('2d');
+  y.globalAlpha = .55; y.filter = 'blur(2px)'; y.drawImage(g, 3, 3); y.filter = 'none';
+  y.globalCompositeOperation = 'source-in'; y.fillStyle = '#000'; y.fillRect(0, 0, W + 4, H + 4);
+  y.globalCompositeOperation = 'source-over'; y.globalAlpha = 1; y.drawImage(g, 0, 0);
+  c.style.margin = `${-pad / 2}px ${-pad}px`;
+  return c;
+}
+// set an element's text in the game font (or the system font until/unless it loads)
+function label(el, s, px, color = '#f4f1ea', shadow = true, max = 0) {
+  el._t = [s, px, color, shadow, max];
+  if (!FONT) {
+    el.textContent = s; el.style.font = `${Math.round(px * .92)}px 'Segoe UI', Roboto, Arial, sans-serif`; el.style.color = color;
+    el.style.whiteSpace = 'nowrap'; el.style.overflow = 'hidden'; el.style.textOverflow = 'ellipsis';
+    if (max) el.style.maxWidth = max + 'px';
+    if (shadow) el.style.textShadow = '2px 2px 4px rgba(0,0,0,.7)';
+    return;
+  }
+  el.textContent = ''; el.style.font = ''; el.appendChild(textCanvas(s, px, color, shadow, max));
+}
+function relabel() { document.querySelectorAll('.txt').forEach((el) => { if (el._t) label(el, ...el._t); }); drawMenu(); }
+
+// ---- buttons: the game's icons (btn-*.png): A, B, the D-pad left-right / all ways ----
+function setBtn(el, b) { el.style.backgroundImage = `url(xenoblade/btn-${b}.png)`; }
+document.querySelectorAll('.btn').forEach((el) => setBtn(el, el.dataset.b));
+
+// ---- sound: the game's clips if built (xenoblade/sfx-*.ogg, music.ogg), synthesised otherwise ----
+let ac = null;
+// The TV's WebView puts its audio output to sleep after a moment of silence, and waking it delayed every cursor
+// sound. A constant, inaudible DC level (-80 dB) keeps the output running while the page is on screen.
+let keepAwake = null;
+function audio() {
+  if (!soundOn) return null;
+  if (!ac) {
+    try { ac = new (window.AudioContext || window.webkitAudioContext)({ latencyHint: 'interactive' }); }
+    catch (e) { try { ac = new (window.AudioContext || window.webkitAudioContext)(); } catch (e2) { return null; } }
+  }
+  if (ac.state === 'suspended') ac.resume();
+  if (!keepAwake && ac.createConstantSource) {
+    keepAwake = ac.createConstantSource(); keepAwake.offset.value = 1e-4; keepAwake.connect(ac.destination); keepAwake.start();
+  }
+  return ac;
+}
+// let the output sleep while an app is open or the page is hidden, and wake it on return
+function audioIdle(idle) { if (ac) { if (idle) ac.suspend().catch(() => {}); else if (soundOn) ac.resume().catch(() => {}); } }
+const clips = {};
+function loadClip(name) {
+  const a = audio(); if (!a) return;
+  const r = new XMLHttpRequest(); r.responseType = 'arraybuffer';
+  r.onload = () => {
+    if ((r.status !== 200 && r.status !== 0) || !r.response || !r.response.byteLength) return;
+    const p = a.decodeAudioData(r.response, (b) => { clips[name] = b; }, () => {});
+    if (p && p.catch) p.catch(() => {});
+  };
+  r.open('GET', `xenoblade/sfx-${name}.ogg`); r.send();
+}
+function clip(name, vol = .8) {
+  const a = audio(); if (!a || !clips[name]) return false;
+  const s = a.createBufferSource(), g = a.createGain();
+  s.buffer = clips[name]; g.gain.value = vol; s.connect(g).connect(a.destination); s.start();
+  return true;
+}
+function tone(freq, dur, type = 'sine', vol = .05, slide = 0) {
+  const a = audio(); if (!a) return;
+  const o = a.createOscillator(), g = a.createGain(), t = a.currentTime;
+  o.type = type; o.frequency.setValueAtTime(freq, t);
+  if (slide) o.frequency.exponentialRampToValueAtTime(Math.max(30, freq + slide), t + dur);
+  g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(.0001, t + dur);
+  o.connect(g).connect(a.destination); o.start(t); o.stop(t + dur + .02);
+}
+const sfx = {
+  move() { clip('move') || tone(1500, .05, 'triangle', .04); },
+  page() { clip('page') || (tone(700, .06), setTimeout(() => tone(1050, .06), 60)); },
+  ok() { clip('ok') || (tone(880, .12, 'sine', .06), setTimeout(() => tone(1320, .2, 'sine', .05), 70)); },
+  back() { clip('back') || tone(520, .12, 'triangle', .05, -200); },
+  open() { clip('open') || (tone(1046, .25, 'sine', .05), setTimeout(() => tone(1568, .35, 'sine', .04), 90)); },
+  start() { clip('start') || tone(440, 1.2, 'sine', .06, 440); },
+};
+let music = null;
+function playMusic(on, restart) {
+  if (!music) { music = new Audio('xenoblade/music.ogg'); music.loop = true; music.volume = .5; music.onerror = () => { music = null; }; }
+  if (!music) return;
+  if (on && soundOn) { if (restart) music.currentTime = 0; music.play().catch(() => {}); } else music.pause();
+}
+
+// ---- apps ----
+function hash(s) { let h = 7; for (const c of s) h = (h * 31 + c.charCodeAt(0)) >>> 0; return h; }
+function paginate() {
+  const sys = apps.findIndex((a) => a.pkg === SETTINGS);
+  const first = sys >= 0 && sys < PAGE ? sys + 1 : Math.min(PAGE, apps.length);   // page 1 = pinned apps + System
+  pages = [[0, first]];
+  for (let i = first; i < apps.length; i += PAGE) pages.push([i, Math.min(apps.length, i + PAGE)]);
+}
+const pageOf = (i) => pages.findIndex(([a, b]) => i >= a && i < b);
+const labelOf = (app) => app.pkg === SETTINGS ? 'System' : app.label;
+const TABS = ['Favourites', 'Apps', 'More', 'Archive', 'Storage'];
+// one line per app, in the game's item-description voice, picked by package so it stays put
+const LINES = ['A treasure found on the plains of Bionis.', 'Imported goods from Alcamoth.', 'Sturdy Colony 9 craftsmanship.',
+  'A rare find. Riki would call it shiny.', 'Hums faintly, like the Monado.', 'Traded for at the Nopon market.',
+  'Recovered from the Mechonis field.', 'Logged in the Collectopaedia.'];
+
+function initials(app) {
+  const d = document.createElement('div'); d.className = 'initials';
+  d.textContent = labelOf(app).replace(/[^A-Za-z0-9 ]/g, '').split(/\s+/).map((w) => w[0]).join('').slice(0, 3).toUpperCase() || '??';
+  return d;
+}
+function picture(app, box) {
+  box.innerHTML = '';
+  if (app.banner) {
+    const img = new Image();
+    img.onerror = () => { box.innerHTML = ''; box.appendChild(initials(app)); };
+    img.src = app.banner; box.appendChild(img);
+  } else box.appendChild(initials(app));
+}
+
+// ---- scene view ----
+const SLOT = 382, VISIBLE = 4;   // each pill is 360 wide plus a 22 gap
+let barOff = 0;
+function renderScene() {
+  const track = $('track');
+  if (track.children.length !== apps.length) {
+    track.innerHTML = '';
+    apps.forEach(() => { const d = document.createElement('div'); d.className = 'pill'; d.innerHTML = '<div class="txt"></div>'; track.appendChild(d); });
+  }
+  [...track.children].forEach((el, i) => {
+    const on = i === sel;
+    if (el._on !== on || !el._done) { el.classList.toggle('on', on); label(el.firstChild, labelOf(apps[i]), 28, '#f6f3ea', true, 262); el._on = on; el._done = true; }
+  });
+  if (sel > barOff + VISIBLE - 1) barOff = sel - (VISIBLE - 1);
+  if (sel < barOff) barOff = sel;
+  barOff = Math.max(0, Math.min(barOff, Math.max(0, apps.length - VISIBLE)));
+  track.style.transform = `translateX(${-barOff * SLOT}px)`;
+  const app = apps[sel];
+  label($('appName'), labelOf(app), 58, '#ffffff', true, 1400);
+  label($('appSub'), `${String(sel + 1).padStart(2, '0')} / ${String(apps.length).padStart(2, '0')}   ${app.pkg === SETTINGS ? 'Settings' : app.pkg}`, 24, '#e8e2d2', true, 1400);
+}
+
+// ---- grid view ----
+function renderGrid() {
+  const p = pageOf(sel), [a, b] = pages[p];
+  const tabs = $('tabs'); tabs.innerHTML = '';
+  pages.forEach((_, i) => {
+    const t = document.createElement('div'); t.className = 'tab' + (i === p ? ' on' : ''); t.innerHTML = '<span class="txt"></span>';
+    label(t.firstChild, i === pages.length - 1 && i ? 'All' : TABS[i] || 'Page ' + (i + 1), 26, '#f6f3ea', false);
+    tabs.appendChild(t);
+  });
+  const slots = $('slots'); slots.innerHTML = '';
+  for (let i = a; i < a + PAGE; i++) {
+    const s = document.createElement('div');
+    s.className = 'slot' + (i === sel ? ' on' : '') + (i >= b ? ' empty' : '');
+    if (i < b) {
+      s.innerHTML = '<div class="pic"></div><div class="lbl"><span class="txt"></span></div>';
+      picture(apps[i], s.querySelector('.pic'));
+      label(s.querySelector('.txt'), labelOf(apps[i]), 24, i === sel ? '#ffffff' : '#3b362e', i === sel, 196);
+    }
+    slots.appendChild(s);
+  }
+  label($('gPage'), `${p + 1} / ${pages.length}`, 24, '#d8cfbd', false);
+  const app = apps[sel], h = hash(app.pkg);
+  label($('dHead'), 'Details', 28, '#f6f3ea', false);
+  picture(app, $('big'));
+  label($('dName'), labelOf(app), 44, '#3b2f22', false, 520);
+  label($('dPkg'), app.pkg === SETTINGS ? 'TV settings' : app.pkg, 22, '#6b5d4a', false, 520);
+  label($('dLine'), app.pkg === SETTINGS ? 'Adjust how this world works.' : LINES[h % LINES.length], 26, '#4a3e30', false, 520);
+}
+function showView() {
+  $('view').classList.toggle('hidden', view !== 'scene');
+  $('grid').classList.toggle('hidden', view !== 'grid');
+  $('hints').classList.remove('hidden');
+  hintLabels();
+  redraw();
+}
+function hintLabels() {
+  document.querySelectorAll('#hints .txt').forEach((el) => label(el, el.dataset.t, 28, '#f4f1ea', true));
+  setBtn(document.querySelector('#hints .hint:last-child .btn'), view === 'grid' ? 'pad' : 'lr');
+}
+function redraw() { if (view === 'scene') renderScene(); else renderGrid(); }
+
+// ---- input ----
+function moveBar(d) {
+  const n = sel + d;
+  if (n < 0 || n >= apps.length) return;
+  sel = n; sfx.move(); renderScene();
+}
+function move(dx, dy) {
+  const p = pageOf(sel), [a, b] = pages[p], k = sel - a;
+  if (dx) {
+    const col = k % COLS + dx;
+    if (col < 0 || col >= COLS || sel + dx >= b) { flip(dx, k); return; }
+    sel += dx;
+  } else {
+    const n = sel + dy * COLS;
+    if (n < a || n >= b) {
+      if (dy > 0 && Math.floor((b - 1 - a) / COLS) > Math.floor(k / COLS)) sel = b - 1;   // short last row
+      else return;
+    } else sel = n;
+  }
+  sfx.move(); renderGrid();
+}
+function flip(d, k) {
+  if (pages.length < 2) return;
+  const p = pageOf(sel), np = (p + d + pages.length) % pages.length, [a, b] = pages[np];
+  const row = Math.floor(k / COLS) * COLS;
+  sel = Math.min(a + row + (d > 0 ? 0 : COLS - 1), b - 1);
+  sfx.page(); renderGrid();
+}
+function use() {
+  const app = apps[sel]; if (!app) return;
+  busy = true; sfx.ok(); playMusic(false);
+  $('fade').classList.add('on');
+  setTimeout(() => {
+    scene.pause(); setTimeout(() => audioIdle(true), 500);   // after the OK sound has played out
+    if (window.Android) Android.launch(app.pkg);
+    else setTimeout(() => home(false), 700);   // browser preview: pretend we came back
+  }, 400);
+}
+// themes this TV has: each page theme sits next to this one as <name>.html; drop the menu rows for any that aren't
+document.querySelectorAll('#menuList [data-probe]').forEach((el) => {
+  const r = new XMLHttpRequest(), drop = () => { el.remove(); drawMenu(); };
+  r.onload = () => { if ((r.status !== 200 && r.status !== 0) || r.responseText.length < 100) drop(); };
+  r.onerror = drop;
+  try { r.open('GET', el.dataset.act + '.html'); r.send(); } catch (e) { drop(); }
+});
+function openMenu(open) {
+  menuOpen = open; menuSel = 0;
+  $('menu').classList.toggle('open', open); document.body.classList.toggle('menu', open); drawMenu();
+  if (open) sfx.open(); else sfx.back();
+}
+function drawMenu() {
+  const items = [...$('menuList').children];
+  items.forEach((el, i) => {
+    let t = el.dataset.label || el.textContent; el.dataset.label = t;
+    if (el.dataset.act === 'sound') t = 'Sound: ' + (soundOn ? 'On' : 'Off');
+    if (el.dataset.act === 'view') t = 'View: ' + (view === 'scene' ? 'Scene' : 'Grid');
+    el.classList.toggle('sel', i === menuSel);
+    if (!el.firstChild || el.firstChild.nodeType === 3 || el._t !== t + (i === menuSel)) {
+      el.innerHTML = '<span class="txt"></span>'; label(el.firstChild, t, 30, '#f6f3ea', true, 320); el._t = t + (i === menuSel);
+    }
+  });
+  label($('menuHead'), 'Menu', 44, '#ffffff', true);
+  label($('menuNote'), 'Game assets: Nintendo / Monolith Soft. Scene: Aqryllic.', 20, '#d8d2c4', true, 520);
+}
+function menuKey(key) {
+  const items = [...$('menuList').children];
+  if (key === 'ArrowUp' || key === 'ArrowDown') { menuSel = (menuSel + (key === 'ArrowDown' ? 1 : -1) + items.length) % items.length; drawMenu(); sfx.move(); }
+  else if (key === 'Escape') openMenu(false);
+  else if (key === 'Enter') {
+    const act = items[menuSel].dataset.act;
+    if (act === 'close') openMenu(false);
+    else if (act === 'title') { openMenu(false); showTitle(false); }
+    else if (act === 'view') {
+      view = view === 'scene' ? 'grid' : 'scene';
+      try { localStorage.setItem('xenoblade.view', view); } catch (e) { /* not saved */ }
+      drawMenu(); showView(); sfx.page();
+    } else if (act === 'sound') {
+      soundOn = !soundOn;
+      try { localStorage.setItem('xenoblade.sound', soundOn ? 'on' : 'off'); } catch (e) { /* not saved */ }
+      if (!soundOn) playMusic(false); else playMusic(true);
+      audioIdle(!soundOn);
+      drawMenu(); sfx.ok();
+    } else if (window.Android) { sfx.ok(); Android.theme(act); }
+  }
+}
+window.tvKey = function (key, down, repeat) {
+  if (!down) return;
+  if (onTitle) { if (!repeat) titleKey(); return; }
+  if (busy) return;
+  if (menuOpen) { menuKey(key); return; }
+  if (key === 'Enter') { if (!repeat) use(); return; }
+  if (key === 'Escape') { openMenu(true); return; }
+  if (view === 'scene') {
+    if (key === 'ArrowLeft') moveBar(-1);
+    else if (key === 'ArrowRight') moveBar(1);
+    return;
+  }
+  switch (key) {
+    case 'ArrowUp': move(0, -1); break;
+    case 'ArrowDown': move(0, 1); break;
+    case 'ArrowLeft': move(-1, 0); break;
+    case 'ArrowRight': move(1, 0); break;
+  }
+};
+addEventListener('keydown', (e) => {
+  if (window.Android) return;   // on the TV, keys arrive through tvKey
+  if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Enter', 'Escape'].includes(e.key)) {
+    e.preventDefault(); tvKey(e.key, true, e.repeat);
+  }
+});
+// Home.java calls this on returning home: toTop = Home pressed while already home -> title screen.
+window.home = function (toTop) {
+  if (toTop) { openMenu(false); showTitle(false); return; }
+  scene.play().catch(() => {}); audioIdle(false);
+  $('fade').classList.remove('on');
+  setTimeout(() => { busy = false; }, 350);
+  playMusic(true, true);   // the music starts over after an app, as the game's does after a load
+  redraw();
+};
+// the WebView can also be paused and resumed without home() (screensaver, the TV's own overlays)
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) { playMusic(false); scene.pause(); audioIdle(true); }
+  else { scene.play().catch(() => {}); audioIdle(false); if (!busy || onTitle) playMusic(true); }
+});
+
+// ---- title: the game's title movie (first time only), then the title screen over the scene ----
+let movieDone = null;
+function showTitle(withMovie) {
+  onTitle = true; busy = true;
+  $('view').classList.add('hidden'); $('grid').classList.add('hidden'); $('hints').classList.add('hidden');
+  $('title').classList.remove('hidden', 'leave');
+  scene.play().catch(() => {});
+  label($('pressTxt'), 'Press Any Button', 30, '#f4f1ea', true);
+  const movie = $('movie');
+  if (withMovie && movie.readyState !== undefined && !movie.error) {
+    $('black').classList.remove('clear'); $('title').style.opacity = 0;
+    movie.classList.remove('gone'); movie.currentTime = 0; movie.muted = !soundOn;
+    const go = () => { if (movieDone) { movieDone = null; titleCard(); } };
+    movieDone = go;
+    movie.onended = go; movie.onerror = go;
+    movie.play().catch(() => { movie.muted = true; movie.play().catch(go); });
+    setTimeout(go, 7000);   // never hang on the movie
+    busy = false;
+  } else titleCard();
+}
+function titleCard() {
+  $('movie').classList.add('gone'); $('movie').pause();
+  $('title').style.opacity = ''; $('black').classList.add('clear');
+  $('logo').style.animation = 'none'; void $('logo').offsetWidth; $('logo').style.animation = '';
+  playMusic(true, true);
+  setTimeout(() => { busy = false; }, 600);
+}
+function titleKey() {
+  if (busy) return;
+  if (movieDone) { movieDone(); return; }   // a key skips the movie, as in the game
+  leaveTitle();
+}
+function leaveTitle() {
+  busy = true; sfx.start();
+  ['move', 'page', 'ok', 'back', 'open'].forEach((n) => { if (!clips[n]) loadClip(n); });
+  playMusic(true);   // a key press is what lets a browser start audio
+  $('title').classList.add('leave');
+  setTimeout(() => {
+    onTitle = false; $('title').classList.add('hidden');
+    showView();
+    setTimeout(() => { busy = false; }, 250);
+  }, 700);
+}
+
+// ---- clock ----
+function clock() { label($('clock'), new Date().toTimeString().slice(0, 5), 44, '#ffffff', true); }
+setInterval(clock, 5000);
+
+// ---- start ----
+const PREVIEW = ['TV', 'Nuvio', 'Spotify', 'Google Play Store', '', 'YouTube', 'Netflix', 'Prime Video', 'Stremio',
+  'YouTube Music', 'Fibe TV', 'Just Player', 'Media Player', 'Paramount+', 'TSN', 'PS Remote Play'];
+const preview = () => PREVIEW.map((label) => label
+  ? { pkg: 'preview.' + label.toLowerCase().replace(/\W/g, ''), label, banner: '' }
+  : { pkg: SETTINGS, label: 'System', banner: '' });
+function start(list) {
+  apps = list && list.length ? list : [{ pkg: SETTINGS, label: 'System', banner: '' }];
+  paginate(); clock(); loadClip('start');
+  showTitle(firstTitle); firstTitle = false;
+}
+// XMLHttpRequest, not fetch(): the TV loads this page from a file, where fetch() is not allowed.
+const req = new XMLHttpRequest();
+req.onload = () => { try { start(req.status === 200 || req.status === 0 ? JSON.parse(req.responseText) : preview()); } catch (e) { start(preview()); } };
+req.onerror = () => start(preview());
+req.open('GET', 'banners/apps.json'); req.send();
+</script>
+</body>
+</html>

@@ -7,51 +7,46 @@ cd "$(dirname "$0")"
 export PATH="$PWD/platform-tools:$PATH" ANDROID_SERIAL="${TV:?set TV=<tv-ip>:5555}"
 adb connect "$ANDROID_SERIAL" >/dev/null
 
-# From the cloned guide (sony-google-tv-debloat/README.md), only packages present on this TV.
+# Trimmed to: demos, store/hotel (B2B) mode, logging and telemetry, antenna / live TV, accessibility (TalkBack),
+# unused streaming apps, and five Sony extras (BRAVIA CORE, Sony Select, Eco dashboard, help guide, help app).
+# Kept on the TV on purpose: AirPlay/HomeKit, voice, phone remote and Google Home, Apple TV, other Sony extras
+# (Sony music and media player, DLNA, camera, frame...), IR blaster, printing, screensaver, Play Games,
+# Wi-Fi sign-in pages, VPN dialogs, and background Bluetooth scanning.
 README_PKGS=(
-  com.sony.dtv.multiscreendemo com.sony.dtv.demosupport com.sony.dtv.smarthelp
+  com.sony.dtv.multiscreendemo com.sony.dtv.demosupport com.sony.dtv.promos
   com.sony.dtv.b2b.hotelmode com.sony.dtv.b2b.prosettings com.sony.dtv.b2b.rs232csupport com.sony.dtv.b2b.vendorprotocol
-  com.sony.dtv.sonybugreportsys com.sony.dtv.sonyloglevelsettingsys com.sony.dtv.customersupport com.sony.dtv.promos
-  com.android.printspooler com.android.dreams.basic com.google.android.play.games
+  com.sony.dtv.sonybugreportsys com.sony.dtv.sonyloglevelsettingsys
   com.android.providers.calendar com.android.providers.contacts com.android.providers.userdictionary
-  com.android.wallpaperbackup com.android.vpndialogs com.google.android.syncadapters.calendar
-  com.google.android.partnersetup com.google.android.feedback com.google.android.marvin.talkback com.google.android.videos
-  tv.samba.ssm com.sony.dtv.osat.music com.sony.dtv.smartmediaapp com.android.captiveportallogin
-  com.sony.dtv.interactivetvutil com.sony.dtv.seconddispsetting com.sony.dtv.homenetwork
+  com.android.wallpaperbackup com.google.android.syncadapters.calendar
+  com.google.android.partnersetup com.google.android.feedback com.google.android.marvin.talkback
+  tv.samba.ssm com.sony.dtv.interactivetvutil
 )
-# Extra removals: user does not use antenna, AirPlay/HomeKit, voice, or Sony extras.
 EXTRA_PKGS=(
   tv.samba.ssm.ui com.sony.dtv.interactivetvutil.output
-  com.sony.dtv.airplayapp com.sony.dtv.homekit
-  com.sony.dtv.livingfit com.sony.dtv.distancealert com.sony.dtv.gestureapp
-  com.sony.dtv.sensingcamera.fwupdate com.sony.dtv.sensingcamera.settings
-  com.sony.dtv.ecodashboard com.sonypicturescore com.sony.dtv.sonyselect com.sony.dtv.frame com.sony.dtv.galleryenabler
-  com.sony.dtv.seeds.iot com.sony.dtv.seeds.iot.remotestart
-  com.sony.dtv.helpguidecontents com.sony.dtv.accessibility.tutorial
-  com.sonyericsson.dlna com.sony.huey.dlna.module com.sony.huey.dlna.renderersettings
+  com.sony.dtv.accessibility.tutorial
   com.sony.dtv.b2b.adminpassword com.sony.dtv.b2b.importexport com.sony.dtv.b2b.softap com.sony.dtv.b2b.webappruntimedrm
   com.sony.dtv.b2b.noderuntimeextension.bpk com.sony.dtv.b2b.noderuntimeextension.node_20_11_1
   com.sony.dtv.b2b.noderuntime.normal com.sony.dtv.b2b.noderuntime.privilege
   com.sony.dtv.tvinput.atsc3tuner com.sony.dtv.tvinput.atsc3tuner.drmlicenseinstaller
-  com.sony.dtv.voicesearch com.sony.dtv.voicerecognitionconfirmation
-  com.android.hotspot2.osulogin android.autoinstalls.config.sony.bravia
-  # unused streaming apps; Apple TV and Disney+ are preinstalled, the rest came from Play (restore = reinstall from Play)
-  com.apple.atve.sony.appletv com.disney.disneyplus ca.bellmedia.cravetv com.dazn com.crunchyroll.crunchyroid
-  tv.pluto.android com.viki.android com.tubitv
+  android.autoinstalls.config.sony.bravia
+  # unused streaming apps. Disney+ and Google Play Movies are preinstalled (restore brings them back);
+  # the rest came from the Play Store (restore = reinstall them from the Play Store)
+  com.disney.disneyplus com.google.android.videos
+  ca.bellmedia.cravetv com.dazn com.crunchyroll.crunchyroid tv.pluto.android com.viki.android com.tubitv
+  # unused Sony extras: BRAVIA CORE, Sony Select, Eco dashboard, help guide and help app
+  com.sonypicturescore com.sony.dtv.sonyselect com.sony.dtv.ecodashboard com.sony.dtv.helpguidecontents
+  com.sony.dtv.smarthelp
   # MediaTek telemetry agent. PERSISTENT: this build re-adds and starts it at every boot regardless
   # (needs root to stop for good); measured idle afterwards, 0 CPU. Kept so re-runs/restore stay consistent.
   com.mediatek.dmagent
 )
 # Less certain: disabled (not uninstalled) so they stay on disk.
 DISABLE_PKGS=(
-  com.sony.dtv.sonytab com.sony.dtv.da.service com.qterics.da.product com.sonyericsson.idd.agent
-  com.sony.dtv.citool com.sony.dtv.hddmgr com.uei.quicksetsdk.sony com.sony.dtv.irblaster com.sony.dtv.irbservice
-  com.sony.dtv.assistantadapter
-  # background services the user doesn't use: MediaTek telemetry agent, antenna setup/clock,
-  # Google Home TV control, Google TV phone remote, Sony network API + web-app runtime
+  # data-analytics / telemetry agents
+  com.sony.dtv.da.service com.qterics.da.product com.sonyericsson.idd.agent
+  # antenna / live TV: CI card tool, recording-drive manager, broadcast setup and broadcast clock
+  com.sony.dtv.citool com.sony.dtv.hddmgr
   com.sony.dtv.broadcastservicesetup com.sony.dtv.broadcastclock.clocksyncservice
-  com.sony.dtv.devicecontrolservice com.google.android.tv.remote.service
-  com.sony.dtv.webapi.core com.sony.dtv.browser.webappruntime
 )
 # Never touch: boot loops or core features (README warnings + things this TV needs).
 KEEP=(com.google.android.webview com.google.android.katniss com.sony.dtv.tvx com.google.android.tts
@@ -72,7 +67,6 @@ debloat)
   adb shell settings put global window_animation_scale 0.5
   adb shell settings put global transition_animation_scale 0.5
   adb shell settings put global animator_duration_scale 0.5
-  adb shell settings put global ble_scan_always_enabled 0
   adb shell pm trim-caches 999999G
   ;;
 restore)

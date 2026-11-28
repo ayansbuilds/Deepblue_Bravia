@@ -1,41 +1,33 @@
 #!/usr/bin/env bash
 # Install DeepBlue on the TV and make it the Home screen.   ./install.sh          (after ./build.sh)
-# Put Google TV's home back:                                 ./install.sh restore
-# TV address via TV=<tv-ip>:5555 (required).
+# Put Google TV's home back:                                 ./install.sh restore   (same as ./switch.sh google)
+# TV address via TV=<tv-ip>:<port> (required). To swap between DeepBlue and other launchers later, use ./switch.sh.
 set -euo pipefail
 cd "$(dirname "$0")"
-export PATH="$PWD/../platform-tools:$PATH" ANDROID_SERIAL="${TV:?set TV=<tv-ip>:5555}"
-adb connect "$ANDROID_SERIAL" >/dev/null
-
-# Google TV's home and setup apps claim Home at a priority only system apps may use, so a third-party
-# launcher only gets Home once they are disabled (not removed: `restore` re-enables them).
-STOCK=(com.google.android.apps.tv.launcherx com.google.android.tungsten.setupwraith)
+export PATH="$PWD/../platform-tools:$PATH" ANDROID_SERIAL="${TV:?set TV=<tv-ip>:<port>}"
+. ./lib.sh   # why Google TV's apps get disabled, and how Wi-Fi is kept safe
+tv_ready
 
 if [ "${1:-}" = restore ]; then
-  for p in "${STOCK[@]}"; do adb shell pm enable "$p"; done
-  echo "Google TV home restored; DeepBlue is still installed (adb uninstall com.deepblue.shell to remove it)."
+  stock_on
+  echo "Google TV home restored; DeepBlue is still installed (adb uninstall $DEEPBLUE to remove it)."
   exit 0
 fi
 
-# Android deletes the Wi-Fi networks an app saved when that app is disabled. Networks saved during
-# Google TV setup belong to these apps, so disabling them would knock the TV off Wi-Fi.
-owner=$(adb shell dumpsys wifi | grep -oE "cname=($(IFS='|'; echo "${STOCK[*]}"))" | sort -u || true)
-if [ -n "$owner" ]; then
-  echo "Stopping: a saved Wi-Fi network belongs to ${owner#cname=}, and disabling it would delete the network."
-  echo "On the TV: Settings > Network & Internet > forget your network, then join it again (it then belongs to Settings). Re-run after."
-  exit 1
-fi
-
 adb install -r build/DeepBlue.apk
-adb shell am start -W -n com.deepblue.shell/.Home >/dev/null  # first start creates the media slot folder
+tv am start -W -n "$DEEPBLUE/.Home" >/dev/null  # first start creates the media slot folder
 if [ -f tv-media/art.intro.mp4 ] && [ -f tv-media/art.loop.mp4 ]; then
-  adb push tv-media/art.intro.mp4 tv-media/art.loop.mp4 /sdcard/Android/data/com.deepblue.shell/files/
+  adb push tv-media/art.intro.mp4 tv-media/art.loop.mp4 "/sdcard/Android/data/$DEEPBLUE/files/"
 fi
+# Web themes: Static always (Back > menu, or ./switch.sh deepblue static); the deck page only once its game files are built.
+tv mkdir -p "/sdcard/Android/data/$DEEPBLUE/files/web"
+adb push prototype/static.html "/sdcard/Android/data/$DEEPBLUE/files/web/"
 # Deck theme: its page, plus the game files make_assets.py built (if you built them). Back twice on the remote switches to it.
 if [ -f prototype/deck/bg.png ]; then
-  adb shell mkdir -p /sdcard/Android/data/com.deepblue.shell/files/web
-  adb push prototype/deck.html prototype/deck /sdcard/Android/data/com.deepblue.shell/files/web/
+  tv mkdir -p "/sdcard/Android/data/$DEEPBLUE/files/web"
+  adb push prototype/deck.html prototype/deck "/sdcard/Android/data/$DEEPBLUE/files/web/"
 fi
-adb shell cmd role add-role-holder android.app.role.HOME com.deepblue.shell
-for p in "${STOCK[@]}"; do adb shell pm disable-user --user 0 "$p"; done
-echo "Home now: $(adb shell cmd package resolve-activity --brief -a android.intent.action.MAIN -c android.intent.category.HOME | tail -1)"
+# Signalis theme: its page, plus the game files signalis/make_assets.py built (the page also runs without them).
+adb push prototype/signalis.html "/sdcard/Android/data/$DEEPBLUE/files/web/"
+[ -f prototype/signalis/title.png ] && adb push prototype/signalis "/sdcard/Android/data/$DEEPBLUE/files/web/"
+set_home "$DEEPBLUE"
